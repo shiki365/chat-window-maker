@@ -130,6 +130,8 @@ I18n.add("en", {
   "メッセージが消えたら窓も消す": "Hide the window too when the messages fade",
   "窓（背景・枠・見出し）も一緒に消え、新しいメッセージが届くとまた出ます。秘匿チャットを、送ったときだけ映したいときに。<br>\n            OBS の「対話」でマウスを乗せている間は、タブを選べるように窓を出したままにします（プレビューも同じなので、確かめるときはマウスを外してください）。<br> 「ダイスの結果だけ」「システムメッセージを除く」と一緒に使うと、窓に映らない種類のメッセージが届いたときも、窓が出てしばらく残ります（秘匿タブにシステムメッセージは届きません）。": "The window (background, frame and title) fades out with them and comes back when a new message arrives. Use it to show a secret chat only when something is sent.<br>\n            While the mouse is over it in OBS's \"Interact\" window, the window stays so you can pick a tab (the preview does the same, so move the mouse away to check it).<br> With \"Dice results only\" or \"Leave out system messages\", a message the window does not show also brings the window back for a while (system messages never go to a secret tab).",
   "メッセージが消えたら窓も消す（新しいメッセージで、また出る。OBS 31 以降）": "Hide the window too when the messages fade (a new message brings it back; OBS 31 or later)",
+  "名前は止めて、本文だけ流す": "Keep the name still and scroll only the text",
+  "名前の形が「名前：本文」（同じ行）のときは、名前も一緒に流れます。": "When the name is on the same line as the text (\"Name: text\"), the name scrolls with it.",
   "しばらくしたら消す": "Clear messages after a while",
   "消えるまで": "Time until it clears",
   "消える速さ": "Fade speed",

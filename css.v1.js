@@ -323,7 +323,7 @@
       // so a pseudo-element of the name can draw a line in that color across the whole box.
       // A scrolling text column has a transform, so it becomes the line's containing block instead of
       // the box: reach back over the box padding and the icon.
-      const shifted = scrollsText(st) && !bubble;
+      const shifted = scrollPart(st) === "text" && !bubble;
       const padL = C.padX + (plain ? accentW + (accentW ? 6 : 0) : accentW);
       w.add(E + PART.name + "::before", {
         content: '""', position: "absolute", width: px(C.accentW),
@@ -569,8 +569,11 @@
 
   // Scrolling a long message only works with one message on screen: with more, it would slide over the others.
   const scrolls = st => !!st.motion.scroll && Math.round(st.list.count) === 1;
-  // With an icon, only the text column scrolls and the icon stays put.
-  const scrollsText = st => scrolls(st) && !!st.avatar.show;
+  // What moves: only the message text (the name stays), the text column (the icon stays), or the
+  // whole box. A name on the same line as the text ("Name: text") cannot be split from it.
+  const scrollPart = st => (!scrolls(st) ? ""
+    : st.motion.scrollBody && st.name.show && st.name.style !== "colon" ? "body"
+    : st.avatar.show ? "text" : "item");
 
   function motionRules(st, w, keyframe) {
     const MO = st.motion, list = [], scroll = scrolls(st);
@@ -586,13 +589,36 @@
       // "both" keeps a transform during the wait too, so the containing block of the accent line never changes.
       // It runs inside the entry, so it does not fight the entry's own animations over transform.
       // With an icon only the text column moves, so the box padding and border around it are added back.
-      const C = st.card, text = scrollsText(st), bubble = C.style === "bubble";
-      const around = text && !bubble ? 2 * C.padY + (C.style === "card" && C.borderW > 0 ? 2 * C.borderW : 0) : 0;
-      const to = around ? `calc(100cqh - 100% - ${px(around)})` : "calc(100cqh - 100%)";
-      keyframe("cw-scroll", `from { transform: translateY(0); } to { transform: translateY(min(0px, ${to})); }`);
-      w.add(E + (text ? PART.textCol : PART.item), { animation: `cw-scroll ${round(MO.scrollDur, 10)}s linear ${round(MO.scrollWait, 10)}s both` }, ["animation"]);
-      // The text leaves through the top of its box, not over the box's border (a bubble is the moving box itself).
-      if (text && !bubble) w.add(E + PART.item, { "overflow-x": "visible", "overflow-y": "clip" });
+      const C = st.card, part = scrollPart(st), bubble = C.style === "bubble";
+      const timing = `${round(MO.scrollDur, 10)}s linear ${round(MO.scrollWait, 10)}s both`;
+      if (part === "body") {
+        // Only the text moves, so the box padding and border, and the name above it, are taken off too.
+        // The name gets an exact height (one line, line-height 1.35) so that this sum is right.
+        const N = st.name;
+        const nameH = N.size * 1.35 + (N.style === "underline" ? N.size * 0.12 + 2 : N.style === "badge" ? N.size * 0.24 : 0) + N.gap;
+        const border = C.borderW > 0 && (C.style === "card" || bubble) ? 2 * C.borderW : 0;
+        const off = px(2 * C.padY + border + nameH);
+        // `over` is how far the text sticks out below the window. The text moves up by that much, and
+        // the clip moves with it: the top is cut as far as it has gone up (so it disappears just under
+        // the name instead of sliding behind it) and the bottom as far as it still sticks out (so it
+        // never runs over the box padding). The sides stay open for the outline and shadow.
+        const over = `max(0px, calc(100% + ${off} - 100cqh))`;
+        keyframe("cw-scroll-body", `from { transform: translateY(0); clip-path: inset(0 -60px ${over} -60px); } `
+          + `to { transform: translateY(calc(-1 * ${over})); clip-path: inset(${over} -60px 0 -60px); }`);
+        w.add(E + PART.body, { animation: `cw-scroll-body ${timing}` }, ["animation"]);
+        w.add(E + PART.name, { height: px(N.size * 1.35), "box-sizing": "content-box", flex: "none" });
+        // The box (in a bubble, the bubble) is no taller than the window, so its bottom edge stays in view.
+        const BOX = E + (bubble ? PART.textCol : PART.item);
+        w.add(BOX, { "max-height": "100cqh", "box-sizing": "border-box", "overflow-x": "visible", "overflow-y": "clip" });
+      } else {
+        const text = part === "text";
+        const around = text && !bubble ? 2 * C.padY + (C.style === "card" && C.borderW > 0 ? 2 * C.borderW : 0) : 0;
+        const to = around ? `calc(100cqh - 100% - ${px(around)})` : "calc(100cqh - 100%)";
+        keyframe("cw-scroll", `from { transform: translateY(0); } to { transform: translateY(min(0px, ${to})); }`);
+        w.add(E + (text ? PART.textCol : PART.item), { animation: `cw-scroll ${timing}` }, ["animation"]);
+        // The text leaves through the top of its box, not over the box's border (a bubble is the moving box itself).
+        if (text && !bubble) w.add(E + PART.item, { "overflow-x": "visible", "overflow-y": "clip" });
+      }
     }
     if (MO.exit) {
       list.push(`cw-out ${round(MO.exitDur)}s ease-in ${round(exitAt, 10)}s forwards`);
