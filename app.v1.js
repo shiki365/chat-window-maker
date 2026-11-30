@@ -80,7 +80,9 @@
   function sentStatus(kind) {
     const sent = t("{label}を送りました。", { label: t(KIND_LABEL[kind] || "メッセージ") });
     const dice = kind === "success" || kind === "failure" || kind === "neutral";
-    if (state.list.diceOnly && !dice) status(sent + t("「ダイスの結果だけ」がオンなので、窓には出ません（「窓・見出し」タブの「映すメッセージ」で切り替えられます）"));
+    if (state.list.noDice && !state.list.diceOnly && dice) status(sent + t("「ダイスの結果を除く」がオンなので、窓には出ません（「窓・見出し」タブの「映すメッセージ」で切り替えられます）"));
+    else if (state.list.noDice && !state.list.diceOnly && kind === "secret") status(sent + t("ほかの人のシークレットダイスは結果が付かず、ふつうの発言と見分けられないので、「ダイスの結果を除く」でも窓に出ます。"));
+    else if (state.list.diceOnly && !dice) status(sent + t("「ダイスの結果だけ」がオンなので、窓には出ません（「窓・見出し」タブの「映すメッセージ」で切り替えられます）"));
     else if (kind === "system" && state.list.hideSystem) status(sent + t("「システムメッセージを除く」がオンなので、窓には出ません（「窓・見出し」タブの「映すメッセージ」で切り替えられます）"));
     else if (kind === "long" && !state.motion.scroll) status(sent + t("窓に収まらない本文は、「動き・消す」タブの「長い本文をゆっくり流す」で流せます。"));
     else status(sent);

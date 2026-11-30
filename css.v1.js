@@ -68,8 +68,13 @@
   const HAS_RESULT = ":has(.MuiListItemText-secondary > .MuiTypography-body2)";
   const IS_SYSTEM = ":has(.MuiListItemAvatar-root > div:empty)";
   const hasResult = kind => `:has(.MuiListItemText-secondary > .${R[kind]})`;
-  // The messages the window shows ("dice only" / "no system messages"), as an `of S` filter; "" for all.
-  const listFilter = L => (L.diceOnly ? HAS_RESULT : L.hideSystem ? `:not(${IS_SYSTEM})` : "");
+  // The messages the window shows ("dice only" / "no dice" / "no system messages"), as an `of S` filter; "" for all.
+  // Someone else's secret dice has no result span (its text is "Secret dice"), so "no dice" cannot leave it out.
+  const listFilter = L => (L.diceOnly ? HAS_RESULT
+    : (L.noDice ? `:not(${HAS_RESULT})` : "") + (L.hideSystem ? `:not(${IS_SYSTEM})` : ""));
+  const filterLabel = L => (L.diceOnly ? "ダイスの結果だけ（OBS 31 以降）"
+    : L.noDice && L.hideSystem ? "ダイスの結果とシステムメッセージを除く（OBS 31 以降）"
+    : L.noDice ? "ダイスの結果を除く（OBS 31 以降）" : "システムメッセージを除く（OBS 31 以降）");
   // A message, seen from the window (.MuiDrawer-paper).
   const ENTRY_IN_PANEL = '> [role="log"] > div:last-child > div > div[data-index]';
 
@@ -264,7 +269,7 @@
     w.add(`${E}:nth-last-child(-n+${n})`, { display: "block" });
     const filter = listFilter(L);
     if (filter) {
-      w.comment(t(L.diceOnly ? "ダイスの結果だけ（OBS 31 以降）" : "システムメッセージを除く（OBS 31 以降）"));
+      w.comment(t(filterLabel(L)));
       // Older OBS drops these two rules and falls back to the plain "latest N" above.
       w.add(`${E}:not(:nth-last-child(-n+${n} of ${filter}))`, { display: "none" });
       w.add(`${E}:nth-last-child(-n+${n} of ${filter})`, { display: "block" });
@@ -638,7 +643,7 @@
    * message flips between even and odd each time one arrives, and each parity uses its own animation
    * name (a new name starts the animation over). Every rule needs :has(), so an older OBS drops them
    * all and keeps the window as before. :where() keeps them weaker than the "Interact" rule.
-   * The "dice only" / "no system messages" filters use :has() themselves, which cannot go inside
+   * The "dice only" / "no dice" / "no system messages" filters use :has() themselves, which cannot go inside
    * another :has(), so this counts every message: one the window does not show also brings it back.
    */
   function panelExitRules(st, w, keyframe, exitAt) {
@@ -666,7 +671,7 @@
     const design = P.DESIGNS[st.design];
     const T = st.title;
     const usesTab = T.source === "tab" || T.source === "textTab";
-    const needs31 = st.list.diceOnly || st.list.hideSystem || st.card.accent === "result" || st.card.resultBorder;
+    const needs31 = st.list.diceOnly || st.list.noDice || st.list.hideSystem || st.card.accent === "result" || st.card.resultBorder;
 
     const uses = [[st.text.font, st.text.weight, st.text.fontName], [st.result.font, st.result.weight, st.result.fontName]];
     if (st.name.show) uses.push([st.name.font, st.name.weight, st.name.fontName]);

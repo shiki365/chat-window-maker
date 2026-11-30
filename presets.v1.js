@@ -99,7 +99,7 @@
       radius: 10, shadow: 0.35, texture: "none", corners: false, cornerColor: "#ffffff", cornerAlpha: 0.8 },
     title: { source: "none", text: "DICE", style: "text", font: "notosans", fontName: "", weight: 700, size: 14, color: "#f2efe6", accent: "#c8a45c",
       bg: "#000000", bgAlpha: 0.45, align: "left", gap: 8, lock: true },
-    list: { count: 5, order: "newBottom", diceOnly: false, hideSystem: true, gap: 6 },
+    list: { count: 5, order: "newBottom", diceOnly: false, noDice: false, hideSystem: true, gap: 6 },
     // Icons of the users in a private tab (CCFOLIA shows them in the chat header).
     members: { show: false, size: 24, spacing: -6, ringW: 2, ringColor: "#121212", ringAlpha: 1, label: "", labelSize: 12 },
     card: { style: "card", bg: "#000000", bgAlpha: 0.35, borderW: 0, borderColor: "#ffffff", borderAlpha: 0.2, radius: 8, padX: 10, padY: 8,
