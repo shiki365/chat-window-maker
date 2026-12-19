@@ -551,11 +551,14 @@
   }
 
   // While the mouse is over the page (only in OBS's "Interact" window) the tabs appear, so a tab can be picked.
+  // They are fixed to the top of the source, not placed in the window: a window that fits its content is
+  // only a few pixels tall while no message is shown (say, "dice only" in a secret tab with no dice yet),
+  // and its overflow: hidden would cut the tabs off.
   function hoverRules(st, w) {
     if (!st.hover.tabs) return;
     w.comment(t("OBS の「対話」でマウスを乗せたときだけ、タブを出す"));
     const FORM = "html:hover " + SEL.form;
-    w.add(FORM, { display: "block", position: "absolute", top: "0", left: "0", right: "0", "z-index": "50", margin: "0", padding: "0",
+    w.add(FORM, { display: "block", position: "fixed", top: "0", left: "0", right: "0", "z-index": "50", margin: "0", padding: "0",
       background: "#212121", "box-shadow": "0 2px 8px rgba(0, 0, 0, 0.6)", "border-radius": "0", order: "-1" });
     w.add(`${FORM} > form > :not(header)`, { display: "none" });
   }
