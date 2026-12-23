@@ -158,7 +158,7 @@ img { vertical-align: middle; user-select: none; }
       + "</div></header>"
       + `<ul class='MuiList-root ccf-list' role='log' aria-label='${esc(t("ルームチャット"))}' aria-live='polite'>`
       + "<div class='ccf-vouter' style='height: 0px; width: 100%; position: relative;'>"
-      + "<div style='position: absolute; top: 0px; left: 0px; width: 100%; transform: translateY(0px);'></div></div></ul>"
+      + "</div></ul>"
       + "<div class='MuiPaper-root MuiPaper-elevation MuiPaper-square MuiPaper-elevation6 ccf-formpaper ccf-elev6'>"
       + "<form autocomplete='off' class='ccf-form'>"
       + "<header class='MuiPaper-root MuiPaper-elevation MuiPaper-elevation0 MuiAppBar-root MuiAppBar-colorPrimary MuiAppBar-positionStatic ccf-tabsbar'>"
@@ -208,13 +208,14 @@ img { vertical-align: middle; user-select: none; }
     const primary = system ? "" : `${esc(t(s.name))}<span class='MuiTypography-root MuiTypography-caption' style='color: rgb(117, 117, 117);'>&nbsp;-&nbsp;${esc(m.time)}</span>`;
     const resultClass = P.RESULT_CLASS[m.kind];
     const result = m.result && resultClass ? `<span class='MuiTypography-root MuiTypography-body2 ${resultClass}'>&nbsp;${esc(t(m.result))}</span>` : "";
-    // The viewer (the GM's account) gets edit buttons on their own messages.
-    const actions = m.who === "kp" ? `<div class='ccf-actions'><button class='MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeSmall' tabindex='-1' type='button' aria-label='${esc(t("チャットを編集する"))}'>${svg(ICON.edit, "MuiSvgIcon-fontSizeSmall")}</button></div>` : "";
-    return `<div data-index='${index}'>`
+    // Every message has a reply button; the viewer (the GM's account) also gets edit buttons on their own.
+    const reply = system ? "" : `<button class='MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeSmall' tabindex='-1' type='button'>${svg(ICON.edit, "MuiSvgIcon-fontSizeSmall")}</button>`;
+    const actions = system ? "" : `<div class='ccf-actions'>${reply}` + (m.who !== "kp" ? "</div>" : `<button class='MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeSmall' tabindex='-1' type='button' aria-label='${esc(t("チャットを編集する"))}'>${svg(ICON.edit, "MuiSvgIcon-fontSizeSmall")}</button></div>`);
+    return `<div data-index='${index}' style='position: absolute; top: 0px; left: 0px; width: 100%; transform: translate3d(0px, 0px, 0px);'>`
       + "<div class='MuiListItem-root MuiListItem-gutters MuiListItem-padding MuiListItem-alignItemsFlexStart'>"
       + `<div class='MuiListItemAvatar-root MuiListItemAvatar-alignItemsFlexStart'>${avatar}</div>`
       + "<div class='MuiListItemText-root MuiListItemText-multiline'>"
-      + `<span class='MuiTypography-root MuiTypography-subtitle2 MuiTypography-noWrap MuiListItemText-primary'${system ? "" : ` style='color: ${s.color};'`}>${primary}</span>`
+      + `<h6 class='MuiTypography-root MuiTypography-subtitle2 MuiTypography-noWrap MuiListItemText-primary'${system ? "" : ` style='color: ${s.color};'`}>${primary}</h6>`
       + `<p class='MuiTypography-root MuiTypography-body2 MuiListItemText-secondary ${system ? "ccf-text-secondary" : "ccf-text-primary"}' style='word-break: break-all; white-space: pre-wrap; overflow-wrap: anywhere;'>${esc(t(m.text))}${result}</p>`
       + `</div>${actions}</div>`
       + "<hr class='MuiDivider-root MuiDivider-middle MuiDivider-light'></div>";
@@ -226,21 +227,24 @@ img { vertical-align: middle; user-select: none; }
     const outer = doc.querySelector(".ccf-vouter");
     if (!outer) return;
     const mem = doc.defaultView.__ccf || {};
-    const inner = outer.firstElementChild;
     // The real virtualizer renders no messages while the list is 0px tall, and nothing makes it
     // taller again (seen in OBS, 2026-09-15). Reproduced so such a CSS looks empty here too.
     if (doc.querySelector('[role="log"]').clientHeight === 0) {
-      if (inner.children.length) inner.replaceChildren();
+      if (outer.children.length) outer.replaceChildren();
       mem.detached = true;
       if (outer.style.height !== "0px") outer.style.height = "0px";
       return;
     }
     if (mem.detached) {
       mem.detached = false;
-      inner.insertAdjacentHTML("beforeend", mem.messages.map((m, i) => entryHtml(i, m)).join(""));
+      outer.insertAdjacentHTML("beforeend", mem.messages.map((m, i) => entryHtml(i, m)).join(""));
     }
     let total = 0;
-    for (const el of outer.firstElementChild.children) total += el.getBoundingClientRect().height;
+    for (const el of outer.children) {
+      const place = `translate3d(0px, ${Math.round(total)}px, 0px)`;
+      if (el.style.transform !== place) el.style.transform = place;
+      total += el.offsetHeight;
+    }
     const h = Math.round(total) + "px";
     if (outer.style.height !== h) outer.style.height = h;
     const list = doc.querySelector('[role="log"]');
@@ -265,7 +269,7 @@ img { vertical-align: middle; user-select: none; }
       indicator.style.width = selected.offsetWidth + "px";
     }
 
-    const inner = doc.querySelector(".ccf-vouter").firstElementChild;
+    const inner = doc.querySelector(".ccf-vouter");
     const ids = data.messages.map(m => m.id);
     const appendOnly = mem.tab === data.tab && mem.ids.length <= ids.length && mem.ids.every((id, i) => id === ids[i]);
     if (!mem.detached) {

@@ -2,20 +2,21 @@
  * css.v1.js - state -> custom CSS for an OBS browser source (no UI)
  *
  * Target page: https://ccfolia.com/rooms/{room}/chat  (the "open in another window" chat)
- * DOM, read from CCFOLIA's bundle (2026-09-15):
+ * DOM (2026-09-15; the message list as of 1.38.7, seen on the page 2026-12-24):
  *
  *   #root > div(padding 8px) > div.MuiDrawer-root > div.MuiDrawer-paper   (position fixed, flex column)
  *     header.MuiAppBar-root        > .MuiToolbar-root [button, div(grow), h6 "ルームチャット", div(grow), button]
  *                                  + .MuiToolbar-dense (member icons, private tabs only)
  *     ul.MuiList-root[role="log"]  (overflow-y scroll; a spinner span may come first)
- *       div (style: height = sum of item sizes) > div (style: position absolute, translateY)
- *         div[data-index]          one message; only a window of 50 around the visible range is rendered
+ *       div (style: height = sum of item sizes)
+ *         div[data-index]          one message (style: position absolute, translate3d); only a window around
+ *                                  the visible range is rendered. Until 1.38 a <div> wrapped all of them.
  *           div.MuiListItem-root
  *             div.MuiListItemAvatar-root > div(40px) > .MuiAvatar-root > img     (system: an empty div)
  *             div.MuiListItemText-root
- *               span.MuiListItemText-primary (style="color: <character color>")  name + span.caption " - 今日 21:04"
+ *               h6.MuiListItemText-primary (style="color: <character color>")  name + span.caption " - 今日 21:04"
  *               p.MuiListItemText-secondary   text + span.MuiTypography-body2.css-<hash> " <dice result>" + span.caption "[編集済]"
- *             div                  edit buttons (the viewer's own messages)
+ *             div                  reply button, edit buttons (the viewer's own messages)
  *           hr.MuiDivider-root
  *     div.MuiPaper-root > form > header > .MuiToolbar-root > .MuiTabs-root  (tabs: button.MuiTab-root, the open one .Mui-selected;
  *                                                                            sortable tabs have role="button", not "tab")
@@ -47,8 +48,7 @@
     header: ".MuiDrawer-paper > header",
     list: '.MuiDrawer-paper > [role="log"]',
     outer: '.MuiDrawer-paper > [role="log"] > div:last-child',
-    inner: '.MuiDrawer-paper > [role="log"] > div:last-child > div',
-    entry: '.MuiDrawer-paper > [role="log"] > div:last-child > div > div[data-index]',
+    entry: '.MuiDrawer-paper > [role="log"] > div:last-child > div[data-index]',
     form: ".MuiDrawer-paper > div.MuiPaper-root",
   };
   const E = SEL.entry;
@@ -76,7 +76,7 @@
     : L.noDice && L.hideSystem ? "ダイスの結果とシステムメッセージを除く（OBS 31 以降）"
     : L.noDice ? "ダイスの結果を除く（OBS 31 以降）" : "システムメッセージを除く（OBS 31 以降）");
   // A message, seen from the window (.MuiDrawer-paper).
-  const ENTRY_IN_PANEL = '> [role="log"] > div:last-child > div > div[data-index]';
+  const ENTRY_IN_PANEL = '> [role="log"] > div:last-child > div[data-index]';
 
   // ---------------------------------------------------------------- values
 
@@ -257,15 +257,18 @@
     });
     w.add(`${SEL.list} > :not(div)`, { display: "none" });
     // An auto margin only takes free space, so it moves short content without changing which side overflows.
-    const auto = scroll ? {} : newBottom ? (A.anchor === "top" ? { "margin-bottom": "auto" } : {}) : (A.anchor === "bottom" ? { "margin-top": "auto" } : {});
-    w.add(SEL.outer, Object.assign({ height: "auto", width: "100%", position: "relative", flex: "none", margin: "0" }, auto));
-    w.add(SEL.inner, {
-      position: "static", transform: "none", width: "100%", height: "auto", display: "flex",
-      "flex-direction": newBottom ? "column" : "column-reverse", "margin-top": px(-L.gap),
+    // Newest on top but the window anchored to the bottom: the box fills the list, and column-reverse
+    // packs the messages at its bottom (margin-top is taken by the gap, so it cannot be auto).
+    const fill = !scroll && !newBottom && A.anchor === "bottom";
+    w.add(SEL.outer, {
+      height: "auto", width: "100%", position: "relative", flex: fill ? "1 0 auto" : "none", display: "flex",
+      "flex-direction": newBottom ? "column" : "column-reverse",
+      margin: `${px(-L.gap)} 0 ${!scroll && newBottom && A.anchor === "top" ? "auto" : "0"}`,
     });
 
     const n = Math.max(1, Math.min(30, Math.round(L.count)));
-    w.add(E, { display: "none", padding: "0", "box-sizing": "border-box", position: "relative" });
+    // flex: none, or a message would shrink instead of overflowing the window.
+    w.add(E, { display: "none", padding: "0", "box-sizing": "border-box", position: "relative", width: "100%", flex: "none" });
     w.add(`${E}:nth-last-child(-n+${n})`, { display: "block" });
     const filter = listFilter(L);
     if (filter) {
@@ -584,7 +587,10 @@
     : st.avatar.show ? "text" : "item");
 
   function motionRules(st, w, keyframe) {
-    const MO = st.motion, list = [], scroll = scrolls(st);
+    // CCFOLIA places each message with an inline transform. "transform: none !important" would also beat
+    // the enter animations, so an animation that holds "none" lies under them (later ones win).
+    const MO = st.motion, list = ["cw-place 1s both"], scroll = scrolls(st);
+    keyframe("cw-place", "from, to { transform: none; }");
     // "Fade out after N s" counts from the end of the scroll, so a long message is not cut off halfway.
     const exitAt = MO.exitAfter + (scroll ? MO.scrollWait + MO.scrollDur : 0);
     if (MO.enter !== "none" && ENTER_FRAMES[MO.enter]) {
@@ -634,8 +640,7 @@
       keyframe("cw-out", `0% { opacity: 1; max-height: 1200px; } 75% { opacity: 0; max-height: 1200px; margin-top: ${px(st.list.gap)}; } 100% { opacity: 0; max-height: 0; margin-top: 0; visibility: hidden; }`);
     }
     if (MO.exit && MO.exitPanel) panelExitRules(st, w, keyframe, exitAt);
-    if (!list.length) return;
-    w.comment(MO.exit ? t("出るときの動き / {sec}秒で消える", { sec: round(exitAt, 10) }) : t("出るときの動き"));
+    w.comment(list.length === 1 ? t("メッセージの位置") : MO.exit ? t("出るときの動き / {sec}秒で消える", { sec: round(exitAt, 10) }) : t("出るときの動き"));
     w.add(E, { animation: list.join(", "), "transform-origin": "center center" }, ["animation", "transform-origin"]);
   }
 

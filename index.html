@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <script src="i18n.v1.js"></script>
-<script src="lang.en.v1.js?v=5"></script>
-<script src="lang.ko.v1.js?v=5"></script>
+<script src="lang.en.v1.js?v=6"></script>
+<script src="lang.ko.v1.js?v=6"></script>
 <script src="theme.v1.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>チャットウィンドウメーカー | ココフォリア × OBS</title>
@@ -208,6 +208,7 @@
   details.css-out textarea { margin-top: 8px; height: 280px; font-family: var(--mono); font-size: 12px; white-space: pre; }
 
   /* ---- Notes and footer */
+  header p.notice { color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--warn); padding: 8px 12px; margin-top: 10px; }
   .note { color: var(--muted); font-size: 12px; line-height: 1.85; margin: 0; }
   .note code { font-family: var(--mono); background: var(--field); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; color: var(--fg); }
   .note h2 { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--fg); margin: 20px 0 6px; letter-spacing: .04em; }
@@ -238,6 +239,7 @@
   </div>
   <h1>チャットウィンドウメーカー</h1>
   <p>ココフォリアのダイスの結果や秘匿チャットを、OBS に好きなデザインで映すための「カスタムCSS」を作ります。右のプレビューでメッセージを送りながら確かめられます。すべてブラウザの中だけで処理され、入力した内容がどこかに送られることはありません。マシュマロでいただいた要望から生まれたツールです。</p>
+  <p class="notice">2026年12月下旬にココフォリアの画面の作りが変わり、これより前に作った CSS は正しく表示されなくなりました（v1.17 で対応）。お使いの方は、「CSS をコピー」し直して、OBS のブラウザソースの「カスタムCSS」に貼り替えてください。</p>
 </header>
 
 <main>
@@ -683,13 +685,13 @@
   ブラウザだけで動く無料ツールです。作った CSS は自由に使えます。<br>
   <span data-i18n>ココフォリアの画面の作りが変わると、表示が崩れることがあります。いずれのサービスとも関係のない<strong>非公式</strong>のツールです。</span><br>
   <a href="https://shiki365.github.io/">ほかのツールも見る（shiki365 のツール置き場）</a> ・ <a href="https://shiki365.github.io/#contact">不具合の報告・感想</a> ・ <a href="https://marshmallow-qa.com/jisg2c3imbza76d">ほしいツールの要望（マシュマロ）</a> ・ <a href="https://sabunomisogi.booth.pm/items/8891048">開発を応援する（BOOTH）</a><br>
-  <span>v1.16</span> ・ <span>最終更新</span> 2026-12-19
+  <span>v1.17</span> ・ <span>最終更新</span> 2026-12-24
 </footer>
 
 <script src="presets.v1.js?v=9"></script>
 <script src="model.v1.js?v=2"></script>
-<script src="css.v1.js?v=11"></script>
-<script src="mock.v1.js?v=2"></script>
+<script src="css.v1.js?v=12"></script>
+<script src="mock.v1.js?v=3"></script>
 <script src="pcfonts.v2.js"></script>
 <script src="app.v1.js?v=7"></script>
 </body>
