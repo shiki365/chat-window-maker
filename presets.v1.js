@@ -72,6 +72,9 @@
 
   const CARD_STYLES = [["card", "カード（1件ずつ箱）"], ["bubble", "吹き出し"], ["plain", "箱なし"]];
   const ACCENTS = [["none", "なし"], ["char", "キャラの色"], ["fixed", "決まった色"], ["result", "ダイスの成否の色"]];
+  const TAILS = [["side", "アイコンのほう（横）"], ["bottom", "下"], ["none", "なし"]];
+  // How the messages of one speaker look (the "speakers" tab).
+  const SPEAKER_LOOKS = [["right", "右に出す"], ["left", "左に出す（ふつう）"], ["narration", "地の文（名前・アイコン・箱なし）"], ["hide", "出さない"]];
   const AVATAR_SHAPES = [["square", "四角"], ["rounded", "角丸"], ["circle", "丸"]];
   const AVATAR_ALIGNS = [["top", "上に揃える"], ["center", "中央に揃える"]];
 
@@ -93,6 +96,11 @@
   //   body2 + text.secondary         -> anything else
   const RESULT_CLASS = { success: "css-1l6qhgm", failure: "css-1j13mke", neutral: "css-ucj12" };
 
+  // The colors CCFOLIA offers for a name (the palette button of the chat form, seen on the page 2026-12-24).
+  const CCF_COLORS = ["#000000", "#222222", "#c62828", "#f44336", "#e91e63", "#f06292", "#9c27b0", "#673ab7", "#3f51b5", "#1565c0",
+    "#2196f3", "#64b5f6", "#03a9f4", "#00bcd4", "#009688", "#2e7d32", "#4caf50", "#8bc34a", "#cddc39", "#ffeb3b",
+    "#ffc107", "#ff9800", "#ff5722", "#795548", "#607d8b", "#9e9e9e", "#e0e0e0", "#ffffff"];
+
   // The look of the default design. Other designs are patches over this.
   const BASE_LOOK = {
     panel: { mode: "fit", anchor: "bottom", margin: 10, pad: 10, bg: "#0c0e14", bgAlpha: 0.7, borderW: 1, borderColor: "#ffffff", borderAlpha: 0.14,
@@ -103,7 +111,8 @@
     // Icons of the users in a private tab (CCFOLIA shows them in the chat header).
     members: { show: false, size: 24, spacing: -6, ringW: 2, ringColor: "#121212", ringAlpha: 1, label: "", labelSize: 12 },
     card: { style: "card", bg: "#000000", bgAlpha: 0.35, borderW: 0, borderColor: "#ffffff", borderAlpha: 0.2, radius: 8, padX: 10, padY: 8,
-      shadow: 0, accent: "none", accentColor: "#c8a45c", accentW: 3, divider: false, dividerColor: "#ffffff", dividerAlpha: 0.15, resultBorder: false },
+      shadow: 0, accent: "none", accentColor: "#c8a45c", accentW: 3, divider: false, dividerColor: "#ffffff", dividerAlpha: 0.15, resultBorder: false,
+      fit: false, nameOut: false, tail: "side" },
     avatar: { show: true, size: 36, shape: "rounded", borderW: 0, borderColor: "#ffffff", borderAlpha: 0.5, gap: 10, align: "top" },
     name: { show: true, font: "notosans", fontName: "", weight: 700, size: 13, colorMode: "char", color: "#f2efe6", style: "text",
       time: false, timeColor: "#ffffff", timeAlpha: 0.5, gap: 2 },
@@ -185,6 +194,29 @@
       text: { font: "zenmaru", weight: 500, size: 15, color: "#3a3440", outline: "none" },
       result: { font: "zenmaru", size: 16, style: "fill", success: "#2f8fe0", failure: "#e0456a", neutral: "#6a6470" },
       motion: { enter: "pop", enterDur: 0.4 },
+    },
+    messenger: {
+      label: "メッセージアプリ風", desc: "現代ものの連絡のやりとりに。名前は吹き出しの外、吹き出しは文の長さになります。「話し手」タブで、自分のキャラを右側の色ちがいの吹き出しにできます。",
+      panel: { mode: "fixed", bg: "#9fb3cd", bgAlpha: 0.97, borderW: 0, radius: 12, pad: 14, shadow: 0.35 },
+      title: { source: "tab", style: "bar", font: "notosans", weight: 700, size: 14, color: "#2a313b", bg: "#f4f6f9", bgAlpha: 0.96, align: "center", gap: 12 },
+      list: { count: 8, gap: 10 },
+      card: { style: "bubble", bg: "#ffffff", bgAlpha: 1, radius: 16, padX: 13, padY: 7, fit: true, nameOut: true },
+      avatar: { size: 38, shape: "circle", gap: 12 },
+      name: { size: 11, weight: 500, colorMode: "fixed", color: "#3a4656", time: true, timeColor: "#3a4656", timeAlpha: 0.65, gap: 3 },
+      text: { size: 14, color: "#20262e", lineHeight: 1.5, outline: "none" },
+      result: { size: 14, success: "#1f73c9", failure: "#c9304f", neutral: "#4b535e" },
+      motion: { enter: "pop", enterDur: 0.3 },
+    },
+    speech: {
+      label: "台詞の吹き出し（1人ぶん）", desc: "立ち絵のそばに置く吹き出し。最新の台詞を 1 件だけ出して、15 秒で消えます。「話し手」タブで、キャラごとの CSS をコピーできます。",
+      panel: { bgAlpha: 0, borderW: 0, shadow: 0, pad: 10 },
+      list: { count: 1, noDice: true, gap: 0 },
+      card: { style: "bubble", bg: "#ffffff", bgAlpha: 0.96, borderW: 2, borderColor: "#2a2630", borderAlpha: 1, radius: 18, padX: 18, padY: 12, shadow: 0.25, fit: true, tail: "bottom" },
+      avatar: { show: false },
+      name: { show: false },
+      text: { font: "zenmaru", weight: 700, size: 20, color: "#2a2630", lineHeight: 1.5, outline: "none" },
+      result: { font: "zenmaru", size: 20, success: "#2f8fe0", failure: "#e0456a", neutral: "#6a6470" },
+      motion: { enter: "pop", enterDur: 0.35, exit: true, exitAfter: 15, exitDur: 0.6 },
     },
     rpg: {
       label: "RPG のメッセージ窓", desc: "黒い窓に白い二重枠、ドット文字。昔のゲームの会話ウィンドウ風。",
@@ -299,7 +331,7 @@
 
   window.ChatPresets = {
     FONTS, WEIGHTS, PANEL_MODES, ANCHORS, ORDERS, TEXTURES, TITLE_SOURCES, TITLE_STYLES, ALIGNS,
-    CARD_STYLES, ACCENTS, AVATAR_SHAPES, AVATAR_ALIGNS, NAME_COLORS, NAME_STYLES, OUTLINES, RESULT_STYLES, ENTERS,
-    RESULT_CLASS, BASE_LOOK, DESIGNS, SPEAKERS, SAMPLE_MESSAGES, SAMPLE_TABS, EXTRA_MESSAGES,
+    CARD_STYLES, ACCENTS, TAILS, SPEAKER_LOOKS, AVATAR_SHAPES, AVATAR_ALIGNS, NAME_COLORS, NAME_STYLES, OUTLINES, RESULT_STYLES, ENTERS,
+    RESULT_CLASS, CCF_COLORS, BASE_LOOK, DESIGNS, SPEAKERS, SAMPLE_MESSAGES, SAMPLE_TABS, EXTRA_MESSAGES,
   };
 })();

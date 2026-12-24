@@ -131,9 +131,10 @@ img { vertical-align: middle; user-select: none; }
   const svg = (d, extra) => `<svg class="MuiSvgIcon-root ${extra || ""}" focusable="false" aria-hidden="true" viewBox="0 0 24 24"><path d="${d}"></path></svg>`;
 
   const avatarCache = new Map();
-  function avatarUrl(who) {
-    if (avatarCache.has(who)) return avatarCache.get(who);
-    const s = P.SPEAKERS[who] || P.SPEAKERS.kp;
+  // cast: the speakers of the preview, { key: { name, color, hair, cloth } }; the sample ones without it.
+  function avatarUrl(who, cast) {
+    const s = (cast || P.SPEAKERS)[who] || P.SPEAKERS.kp, cacheKey = who + s.color;
+    if (avatarCache.has(cacheKey)) return avatarCache.get(cacheKey);
     const url = "data:image/svg+xml," + encodeURIComponent(
       "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'>"
       + `<rect width='200' height='200' fill='${s.color}' fill-opacity='0.35'/><rect width='200' height='200' fill='#1d2130' fill-opacity='0.55'/>`
@@ -141,8 +142,14 @@ img { vertical-align: middle; user-select: none; }
       + `<path d='M100 34c-32 0-48 22-45 52 8-18 24-27 45-27s37 9 45 27c3-30-13-52-45-52z' fill='${s.hair}'/>`
       + `<path d='M30 200c4-46 34-72 70-72s66 26 70 72z' fill='${s.cloth}'/>`
       + "<path d='M82 128l18 24 18-24' fill='#f2ede4'/></svg>").replace(/'/g, "%27");
-    avatarCache.set(who, url);
+    avatarCache.set(cacheKey, url);
     return url;
+  }
+
+  // The name's color, as Chromium writes an inline style: the CSS for single speakers matches this text.
+  function rgbText(hex) {
+    const v = parseInt(String(hex).replace("#", "").slice(0, 6), 16) || 0;
+    return `rgb(${(v >> 16) & 255}, ${(v >> 8) & 255}, ${v & 255})`;
   }
 
   function documentHtml() {
@@ -208,12 +215,12 @@ img { vertical-align: middle; user-select: none; }
   }
 
   // One message, as CCFOLIA renders it: <div data-index> <ListItem/> <Divider/> </div>
-  function entryHtml(index, m) {
-    const s = P.SPEAKERS[m.who] || P.SPEAKERS.kp;
+  function entryHtml(index, m, cast) {
+    const s = cast[m.who] || P.SPEAKERS.kp;
     const system = m.kind === "system";
     const avatar = system ? "<div></div>"
-      : `<div class='ccf-avbox'><div class='MuiAvatar-root MuiAvatar-square'><img alt='avatar' src='${avatarUrl(m.who)}' class='MuiAvatar-img' draggable='false'></div></div>`;
-    const primary = system ? "" : `${esc(t(s.name))}<span class='MuiTypography-root MuiTypography-caption' style='color: rgb(117, 117, 117);'>&nbsp;-&nbsp;${esc(m.time)}</span>`;
+      : `<div class='ccf-avbox'><div class='MuiAvatar-root MuiAvatar-square'><img alt='avatar' src='${avatarUrl(m.who, cast)}' class='MuiAvatar-img' draggable='false'></div></div>`;
+    const primary = system ? "" : `${esc(s.typed ? s.name : t(s.name))}<span class='MuiTypography-root MuiTypography-caption' style='color: rgb(117, 117, 117);'>&nbsp;-&nbsp;${esc(m.time)}</span>`;
     const resultClass = P.RESULT_CLASS[m.kind];
     const result = m.result && resultClass ? `<span class='MuiTypography-root MuiTypography-body2 ${resultClass}'>&nbsp;${esc(t(m.result))}</span>` : "";
     // Every message has a reply button; the viewer (the GM's account) also gets edit buttons on their own.
@@ -223,7 +230,7 @@ img { vertical-align: middle; user-select: none; }
       + "<div class='MuiListItem-root MuiListItem-gutters MuiListItem-padding MuiListItem-alignItemsFlexStart'>"
       + `<div class='MuiListItemAvatar-root MuiListItemAvatar-alignItemsFlexStart'>${avatar}</div>`
       + "<div class='MuiListItemText-root MuiListItemText-multiline'>"
-      + `<h6 class='MuiTypography-root MuiTypography-subtitle2 MuiTypography-noWrap MuiListItemText-primary'${system ? "" : ` style='color: ${s.color};'`}>${primary}</h6>`
+      + `<h6 class='MuiTypography-root MuiTypography-subtitle2 MuiTypography-noWrap MuiListItemText-primary'${system ? "" : ` style='color: ${rgbText(s.color)};'`}>${primary}</h6>`
       + `<p class='MuiTypography-root MuiTypography-body2 MuiListItemText-secondary ${system ? "ccf-text-secondary" : "ccf-text-primary"}' style='word-break: break-all; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: clip;'>${bodyHtml(m)}${result}</p>`
       + `</div>${actions}</div>`
       + "<hr class='MuiDivider-root MuiDivider-middle MuiDivider-light'></div>";
@@ -254,7 +261,7 @@ img { vertical-align: middle; user-select: none; }
   }
 
   // Adds and removes messages until just that range is in the page. The others stay the same elements.
-  function renderRange(outer, messages, [from, to]) {
+  function renderRange(outer, messages, cast, [from, to]) {
     const have = new Map();
     let changed = false;
     for (const el of [...outer.children]) {
@@ -264,8 +271,8 @@ img { vertical-align: middle; user-select: none; }
     }
     for (let i = to, next = null; i >= from; i--) {
       if (!have.has(i)) {
-        if (next) next.insertAdjacentHTML("beforebegin", entryHtml(i, messages[i]));
-        else outer.insertAdjacentHTML("beforeend", entryHtml(i, messages[i]));
+        if (next) next.insertAdjacentHTML("beforebegin", entryHtml(i, messages[i], cast));
+        else outer.insertAdjacentHTML("beforeend", entryHtml(i, messages[i], cast));
         have.set(i, next ? next.previousElementSibling : outer.lastElementChild);
         changed = true;
       }
@@ -287,7 +294,7 @@ img { vertical-align: middle; user-select: none; }
     }
     const sizeOf = m => (mem.sizes.has(m.id) ? mem.sizes.get(m.id) : ESTIMATE);
     for (let round = 0, again = true; again && round < 200; round++) {
-      again = renderRange(outer, mem.messages, visibleRange(mem.messages.map(sizeOf), list.scrollTop, list.offsetHeight));
+      again = renderRange(outer, mem.messages, mem.cast, visibleRange(mem.messages.map(sizeOf), list.scrollTop, list.offsetHeight));
       for (const el of outer.children) {
         const { id } = mem.messages[el.dataset.index], h = el.offsetHeight;
         if (mem.sizes.get(id) !== h) { mem.sizes.set(id, h); again = true; }
@@ -304,10 +311,10 @@ img { vertical-align: middle; user-select: none; }
     }
   }
 
-  // data: { css, tab, messages: [{ id, who, kind, text, result, time }] }
+  // data: { css, tab, cast, messages: [{ id, who, kind, text, result, time }] }
   function update(doc, data) {
     const win = doc.defaultView;
-    const mem = win.__ccf || (win.__ccf = { tab: null, ids: [], messages: [], sizes: new Map() });
+    const mem = win.__ccf || (win.__ccf = { tab: null, ids: [], messages: [], sizes: new Map(), cast: null, castKey: "" });
     const style = doc.getElementById("obs-custom");
     if (style.textContent !== data.css) {
       style.textContent = data.css;
@@ -327,12 +334,15 @@ img { vertical-align: middle; user-select: none; }
 
     const inner = doc.querySelector(".ccf-vouter");
     const ids = data.messages.map(m => m.id);
-    const appendOnly = mem.tab === data.tab && mem.ids.length <= ids.length && mem.ids.every((id, i) => id === ids[i]);
+    const cast = data.cast || P.SPEAKERS, castKey = JSON.stringify(cast);
+    const appendOnly = mem.tab === data.tab && mem.castKey === castKey && mem.ids.length <= ids.length && mem.ids.every((id, i) => id === ids[i]);
     if (!appendOnly) {
       inner.replaceChildren();
       mem.sizes.clear();
     }
     mem.tab = data.tab;
+    mem.cast = cast;
+    mem.castKey = castKey;
     mem.ids = ids;
     mem.messages = data.messages;
 

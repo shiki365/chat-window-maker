@@ -9,6 +9,7 @@
  *   data-out="..." data-fmt="px"  shows the value next to a slider
  *   data-show="a=x|y&b!=z"        visible only while the condition holds
  *   data-options="FONTS"          select filled from ChatPresets
+ *   data-hex="..."                a color code typed or pasted; read once it has all six digits
  *   data-nohistory                changes don't create an undo step
  */
 (function () {
@@ -145,6 +146,11 @@
       syncControls();
       if (changed) status(t("長い本文を流すため、映す件数を 1 件、窓を「ソースいっぱいの窓」にしました。"));
     }
+    if (/^speakers\.list\.\d+\.look$/.test(path) && getPath(path) === "narration") {
+      // Narration has no box: a color picked for the bubble would bring one back.
+      setPath(path.replace(/look$/, "recolor"), false);
+      syncControls();
+    } else if (path.startsWith("speakers.")) updateSpeakers();
     updateVisibility();
     updateOutputs();
   }
@@ -165,6 +171,22 @@
       };
       if (el.type !== "number") el.addEventListener("input", apply(false));
       el.addEventListener("change", apply(true));
+    }
+    for (const el of root.querySelectorAll("[data-hex]")) {
+      if (el.dataset.bound) continue;
+      el.dataset.bound = "1";
+      const path = el.dataset.hex;
+      el.addEventListener("input", () => {
+        const code = el.value.trim().match(/^[#＃]?([0-9a-f]{6})$/i);
+        if (!code) return;
+        setPath(path, "#" + code[1].toLowerCase());
+        syncControls();
+        requestRender();
+      });
+      el.addEventListener("change", () => {
+        el.value = getPath(path);
+        commit();
+      });
     }
   }
 
@@ -218,6 +240,7 @@
       if (el.type === "checkbox") el.checked = !!value;
       else el.value = value;
     }
+    updateSpeakers();
     for (const btn of $$("#bgSeg button")) btn.setAttribute("aria-pressed", String(btn.dataset.bg === state.preview.bg));
     $("#stage").className = "stage bg-" + state.preview.bg;
     updateVisibility();
@@ -230,6 +253,93 @@
 
   function optionsHtml(list) {
     return list.map(([value, text]) => `<option value="${esc(value)}">${esc(t(text))}</option>`).join("");
+  }
+
+  // ---------------------------------------------------------------- speakers
+
+  function speakerHtml(i) {
+    const at = `speakers.list.${i}.`, n = { n: i + 1 };
+    const check = (key, label) => `<div class="row"><label></label><label class="check"><input type="checkbox" data-bind="${at}${key}"> ${esc(t(label))}</label></div>`;
+    return `<div class="speaker" role="group" aria-label="${esc(t("話し手 {n}", n))}">`
+      + `<div class="speaker-head"><input type="text" data-bind="${at}name" maxlength="40" autocomplete="off" placeholder="${esc(t("名前（覚え書き）"))}" aria-label="${esc(t("話し手の名前"))}">`
+      + `<button type="button" class="small" data-speaker-remove="${i}" aria-label="${esc(t("話し手 {n} を消す", n))}">${esc(t("消す"))}</button></div>`
+      + `<div class="row"><label>${esc(t("キャラの色"))}</label><span class="color-code"><input type="color" list="ccfColors" data-bind="${at}color">`
+      + `<input type="text" data-hex="${at}color" maxlength="7" autocomplete="off" spellcheck="false" aria-label="${esc(t("キャラの色のコード"))}"></span></div>`
+      + `<div class="row"><label>${esc(t("出し方"))}</label><select data-bind="${at}look">${optionsHtml(P.SPEAKER_LOOKS)}</select></div>`
+      + `<div data-show="${at}look!=hide">`
+      + `<div data-show="${at}look!=narration">${check("bare", "アイコンと名前を出さない")}</div>`
+      + check("recolor", "箱と文字の色を変える")
+      + `<div data-show="${at}recolor=true">`
+      + `<div class="row"><label>${esc(t("箱の色"))}</label><span class="color-alpha"><input type="color" data-bind="${at}bg"><input type="range" data-bind="${at}bgAlpha" min="0" max="1" step="0.01"><output data-out="${at}bgAlpha" data-fmt="pct"></output></span></div>`
+      + `<div class="row"><label>${esc(t("文字の色"))}</label><input type="color" data-bind="${at}text"></div></div>`
+      + `<div class="row wide"><button type="button" class="small" data-speaker-copy="${i}">${esc(t("この話し手だけを映す CSS をコピー"))}</button></div>`
+      + "</div></div>";
+  }
+
+  // Everything that depends on the list: its cards, the warning, and the names in "send a message".
+  function updateSpeakers() {
+    const list = state.speakers.list, box = $("#speakerList");
+    if (box.children.length !== list.length) {
+      box.innerHTML = list.map((s, i) => speakerHtml(i)).join("");
+      bindControls(box);
+      syncControls();
+      return;
+    }
+    for (const el of $$("[data-hex]")) if (el !== document.activeElement) el.value = getPath(el.dataset.hex);
+    $("#addSpeaker").disabled = list.length >= M.MAX_SPEAKERS;
+    $("#speakerWarn").hidden = new Set(list.map(s => s.color)).size === list.length;
+    const who = $("#customWho"), html = Object.entries(cast()).filter(([key]) => key !== "system")
+      .map(([key, s]) => `<option value="${esc(key)}">${esc(s.typed ? s.name : t(s.name))}</option>`).join("");
+    if (who.dataset.html !== html) {
+      const value = who.value;
+      who.innerHTML = who.dataset.html = html;
+      if ([...who.options].some(o => o.value === value)) who.value = value;
+    }
+  }
+
+  // The preview's speakers. The user's own stand in for the sample ones, so that their looks can be seen: one with the
+  // color of a sample speaker is that speaker, the others take the next free place (a narrator the KP's).
+  function cast() {
+    const out = Object.assign({}, P.SPEAKERS), free = ["hinata", "ren", "shizuku", "kp"], rest = [];
+    const as = (key, s) => Object.assign({}, P.SPEAKERS[key], { color: s.color }, s.name.trim() ? { name: s.name.trim(), typed: true } : {});
+    const seat = (key, s) => { free.splice(free.indexOf(key), 1); out[key] = as(key, s); };
+    for (const s of state.speakers.list) {
+      const key = free.find(k => P.SPEAKERS[k].color === s.color);
+      if (key) seat(key, s);
+      else rest.push(s);
+    }
+    rest.forEach((s, i) => {
+      if (free.length) seat(s.look === "narration" && free.includes("kp") ? "kp" : free[0], s);
+      else out["more" + i] = Object.assign(as("kp", s), { name: s.name.trim() || t("話し手 {n}", { n: state.speakers.list.indexOf(s) + 1 }), typed: true });
+    });
+    return out;
+  }
+
+  // The first ones come as sample speakers, so the preview answers at once.
+  function addSpeaker() {
+    const list = state.speakers.list, used = list.map(s => s.color);
+    const next = [["hinata", "right"], ["kp", "narration"], ["ren", "left"], ["shizuku", "left"]].find(([key]) => !used.includes(P.SPEAKERS[key].color));
+    list.push(M.newSpeaker(state, next ? { name: t(P.SPEAKERS[next[0]].name), color: P.SPEAKERS[next[0]].color, look: next[1] } : {}));
+    commit();
+    syncAll();
+    $("#speakerList").lastElementChild.querySelector("input").focus();
+    status(t("話し手を足しました。名前と色を、自分の卓のキャラのものに変えてください（見本の会話にも、その名前と色で出ます）。"));
+  }
+
+  function removeSpeaker(i) {
+    state.speakers.list.splice(i, 1);
+    if (!state.speakers.list.length) state.speakers.only = false;
+    commit();
+    syncAll();
+    $("#addSpeaker").focus();
+  }
+
+  function copySpeakerCss(i) {
+    const s = state.speakers.list[i];
+    copyText(C.build(M.onlySpeaker(state, i), { url: M.chatUrl(state.source.room) })).then(ok => {
+      if (!ok) { status(t("コピーできませんでした。"), true); return; }
+      status(t("「{name}」の発言だけを映す CSS をコピーしました。この話し手のブラウザソース（URL はほかと同じチャット画面）のカスタム CSS に貼り付けてください。", { name: s.name.trim() || s.color }));
+    });
   }
 
   // Shown in the OBS tab and above the CSS buttons: pasting the room URL itself shows the whole room in OBS.
@@ -270,7 +380,7 @@
     $("#cssOut").value = css;
     applySize();
     if (!frameDoc) return;
-    K.update(frameDoc, { css, tab: state.preview.tab, messages: messages[state.preview.tab] });
+    K.update(frameDoc, { css, tab: state.preview.tab, cast: cast(), messages: messages[state.preview.tab] });
   }
 
   function applySize() {
@@ -459,7 +569,7 @@
       const list = Array.isArray(source) ? source : Object.entries(source).map(([key, v]) => [key, v.label]);
       select.innerHTML = optionsHtml(list);
     }
-    $("#customWho").innerHTML = optionsHtml(Object.entries(P.SPEAKERS).filter(([key]) => key !== "system").map(([key, s]) => [key, t(s.name)]));
+    $("#ccfColors").innerHTML = P.CCF_COLORS.map(c => `<option value="${c}">`).join("");
     bindControls(document);
   }
 
@@ -516,6 +626,14 @@
       resetMessages(state.preview.tab);
       requestRender();
       status(t("プレビューのメッセージを最初の状態に戻しました。"));
+    });
+
+    $("#addSpeaker").addEventListener("click", addSpeaker);
+    $("#speakerList").addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-speaker-remove], [data-speaker-copy]");
+      if (!btn) return;
+      if (btn.dataset.speakerRemove) removeSpeaker(Number(btn.dataset.speakerRemove));
+      else copySpeakerCss(Number(btn.dataset.speakerCopy));
     });
 
     $("#copyCss").addEventListener("click", copyCss);

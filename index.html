@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <script src="i18n.v1.js"></script>
-<script src="lang.en.v1.js?v=7"></script>
-<script src="lang.ko.v1.js?v=7"></script>
+<script src="lang.en.v1.js?v=8"></script>
+<script src="lang.ko.v1.js?v=8"></script>
 <script src="theme.v1.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>チャットウィンドウメーカー | ココフォリア × OBS</title>
@@ -225,6 +225,13 @@
   body .pcf-dialog { border-radius: 6px; border-color: var(--frame); }
   body .pcf-list button.pcf-item:hover { background: var(--control); }
   body .pcf-list button.pcf-item[aria-current=true] { background: var(--pick); }
+
+  /* ---- This tool only (chat window maker): six tabs, one card per speaker. */
+  .tabbar button { padding-inline: 3px; }
+  .speaker { border: 1px solid var(--line); border-radius: 4px; background: var(--raised); padding: 9px 10px 10px; margin-top: 10px; }
+  .speaker-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .color-code { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; align-items: center; }
+  .color-code input[type=text] { font-family: var(--mono); }
 </style>
 </head>
 <body>
@@ -239,7 +246,7 @@
   </div>
   <h1>チャットウィンドウメーカー</h1>
   <p>ココフォリアのダイスの結果や秘匿チャットを、OBS に好きなデザインで映すための「カスタムCSS」を作ります。プレビューでメッセージを送りながら確かめられます。すべてブラウザの中だけで処理され、入力した内容がどこかに送られることはありません。マシュマロでいただいた要望から生まれたツールです。</p>
-  <p class="notice">2026年12月下旬にココフォリアの画面の作りが変わり、それより前に作った CSS は正しく表示されなくなりました。また、12月24日に公開した v1.17 の CSS には、件数を 11 件以上にすると新しい発言が出なくなる不具合がありました（どちらも v1.18 で直しています）。お使いの方は、「CSS をコピー」し直して、OBS のブラウザソースの「カスタムCSS」に貼り替えてください。</p>
+  <p class="notice">2026年12月下旬にココフォリアの画面の作りが変わり、それより前に作った CSS は正しく表示されなくなりました。また、12月24日に公開した v1.17 の CSS には、件数が 11 件以上だと新しい発言が出なくなる不具合がありました（ひな形「秘匿チャット（手紙）」は、初めから 12 件です）。どちらも今の版で直しています。お使いの方は、「CSS をコピー」し直して、OBS のブラウザソースの「カスタムCSS」に貼り替えてください。</p>
 </header>
 
 <main>
@@ -247,6 +254,7 @@
     <nav class="tabbar" role="tablist">
       <button type="button" role="tab" data-tab="window" aria-selected="true">窓・見出し</button>
       <button type="button" role="tab" data-tab="message" aria-selected="false">メッセージ</button>
+      <button type="button" role="tab" data-tab="speakers" aria-selected="false">話し手</button>
       <button type="button" role="tab" data-tab="text" aria-selected="false">文字・結果</button>
       <button type="button" role="tab" data-tab="motion" aria-selected="false">動き・消す</button>
       <button type="button" role="tab" data-tab="obs" aria-selected="false">OBS・保存</button>
@@ -376,6 +384,9 @@
           <div class="row"><label>影</label>
             <span class="with-value"><input type="range" data-bind="card.shadow" min="0" max="1" step="0.05"><output data-out="card.shadow" data-fmt="pct"></output></span></div>
         </div>
+        <div class="row" data-show="card.style=bubble"><label>しっぽ</label><select data-bind="card.tail" data-options="TAILS"></select></div>
+        <div class="row" data-show="card.style!=plain"><label></label><label class="check"><input type="checkbox" data-bind="card.fit"> 幅を文の長さに合わせる</label></div>
+        <div class="row" data-show="card.style=bubble&name.show=true&name.style!=colon"><label></label><label class="check"><input type="checkbox" data-bind="card.nameOut"> 名前を吹き出しの外（上）に出す</label></div>
         <div class="row"><label>内側の余白</label>
           <span class="pair"><input type="range" data-bind="card.padX" min="0" max="30" step="1" aria-label="左右の余白"><input type="range" data-bind="card.padY" min="0" max="30" step="1" aria-label="上下の余白"></span></div>
         <div class="row"><label>左の線</label><select data-bind="card.accent" data-options="ACCENTS"></select></div>
@@ -428,6 +439,31 @@
             <span class="color-alpha"><input type="color" data-bind="name.timeColor"><input type="range" data-bind="name.timeAlpha" min="0" max="1" step="0.01"><output data-out="name.timeAlpha" data-fmt="pct"></output></span></div>
         </div>
         <p class="desc">キャラの色は、ココフォリアで発言したときの名前の色です。</p>
+      </fieldset>
+    </section>
+
+    <!-- ============================================================ speakers -->
+    <section data-tab-panel="speakers" hidden>
+      <fieldset>
+        <legend>話し手ごとの見た目</legend>
+        <p class="desc" data-i18n>名前の色で話し手を見分けて、その人の発言だけ見た目を変えます（OBS 31 以降）。<b>ココフォリアで、キャラごとに違う色を付けておいてください。</b>同じ色のキャラは、まとめて変わります。</p>
+        <div id="speakerList"></div>
+        <p class="desc warn-text" id="speakerWarn" hidden>同じ色の話し手がいます。色が同じだと見分けられないので、どちらの発言も、下に書いたほうの見た目になります。</p>
+        <div class="row wide"><button type="button" id="addSpeaker">＋ 話し手を足す</button></div>
+        <div class="row wide" data-show="speakers.list.length!=0"><label class="check"><input type="checkbox" data-bind="speakers.only"> ここに書いた話し手の発言だけ映す</label></div>
+        <datalist id="ccfColors"></datalist>
+      </fieldset>
+
+      <fieldset>
+        <legend>キャラの色の調べ方</legend>
+        <p class="desc" data-i18n>ココフォリアの発言欄で、パレットの形のボタン（キャラクターカラー変更）を押すと、色の一覧の下の <code>#</code> の欄に、いまの色のコードが 6 文字で出ます。それを「キャラの色」の欄に貼り付けてください。色を変えたときは、変える前の発言には前の色が残ります。</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>使い方の例</legend>
+        <p class="desc" data-i18n><b>自分のキャラを右に</b>: ひな形「メッセージアプリ風」と合わせると、右側に色ちがいの吹き出しで並びます。<br>
+          <b>KP の描写を地の文に</b>: 名前・アイコン・箱を消して、文だけを中央に出します。<br>
+          <b>立ち絵ごとの吹き出し</b>: ひな形「台詞の吹き出し（1人ぶん）」を選び、話し手ごとに「この話し手だけを映す CSS をコピー」を押します。OBS のブラウザソースを人数ぶん作り、URL は全部同じチャット画面、CSS はその人のものを貼って、立ち絵のそばに置いてください。</p>
       </fieldset>
     </section>
 
@@ -501,7 +537,7 @@
           <div class="row"><label>流しきる時間</label>
             <span class="with-value"><input type="range" data-bind="motion.scrollDur" min="5" max="120" step="1"><output data-out="motion.scrollDur" data-fmt="sec"></output></span></div>
           <div class="row"><label></label><label class="check"><input type="checkbox" data-bind="motion.scrollBody"> 名前は止めて、本文だけ流す</label></div>
-          <p class="desc" data-show="motion.scrollBody=true">名前の形が「名前：本文」（同じ行）のときは、名前も一緒に流れます。</p>
+          <p class="desc" data-show="motion.scrollBody=true">名前の形が「名前：本文」（同じ行）のときと、名前を吹き出しの外に出しているときは、名前も一緒に流れます。</p>
           <p class="desc warn-text" data-show="list.count!=1" data-i18n>流れるのは、映す件数が <b>1 件</b>のときだけです（「メッセージ」タブ）。</p>
         </div>
         <p class="desc" data-i18n>日記や手紙のような長い本文を、先頭から読ませてから末尾まで流します。窓に収まる本文は動きません。<br>
@@ -549,6 +585,12 @@
         <legend>OBS の「対話」</legend>
         <div class="row"><label></label><label class="check"><input type="checkbox" data-bind="hover.tabs"> マウスを乗せたときだけタブを出す</label></div>
         <p class="desc" data-i18n>オンにすると、OBS でソースを右クリック →「対話」を開き、窓の上にマウスを乗せたときだけココフォリアのタブが出ます。<b>秘匿タブを映すときは、ここでタブを選びます。</b>配信の画面には出ません。</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>URL がちがうときの案内</legend>
+        <div class="row"><label></label><label class="check"><input type="checkbox" data-bind="guide.url"> チャットの画面でないときに、直し方を映す</label></div>
+        <p class="desc">ルームの URL を入れてしまったときなどに、OBS の映像の中に「URL の末尾を /chat に」と出します。正しい URL のときは何も出ません。</p>
       </fieldset>
 
       <fieldset>
@@ -648,13 +690,13 @@
         <li data-i18n>ソースを追加 →「ブラウザ」。URL にチャット画面の URL（<b>末尾が /chat</b>）を入れます：<br><code>https://ccfolia.com/rooms/{ルームID}/chat</code><br>ブラウザのアドレス欄にあるルームの URL ではありません。上の「OBS のブラウザソースに入れる URL」からコピーできます。</li>
         <li data-i18n>幅と高さに、上に出ている <b>ブラウザソースの大きさ</b> を入れます。</li>
         <li>「カスタム CSS」の中身を全部消して、コピーした CSS を貼り付けます。</li>
-        <li data-i18n>何も映らないときや秘匿タブを映すときは、ココフォリアへのログインが必要です。いったん URL を <code>https://ccfolia.com/</code> にして、ソースを右クリック →「対話」でログインしてから、URL を元に戻します（1 回やれば覚えています）。<b>「対話」ではログインだけして、ルームには入らないでください。</b></li>
+        <li data-i18n>秘匿タブを映すときは、ココフォリアへのログインが必要です（メインなどのタブは、ログインしなくても映ります）。いったん URL を <code>https://ccfolia.com/</code> にして、ソースを右クリック →「対話」でログインしてから、URL を元に戻します（1 回やれば覚えています）。<b>「対話」ではログインだけして、ルームには入らないでください。</b></li>
         <li data-i18n>メイン以外のタブは、「対話」を開いて窓にマウスを乗せ、出てきたタブから選びます。<b>タブの選択は保存されない</b>ので、OBS を起動し直したら選び直してください。</li>
       </ol>
       <h2>うまく映らないとき</h2>
       <ul>
         <li data-i18n><b>ルームの背景・スクリーンパネル・駒・拡大縮小のボタンまで映る</b> → チャット画面ではなく、ルームの画面を開いています。ソースのプロパティで、URL の末尾が <code>/chat</code> になっているか確かめてください。「対話」の中でルームに入ってしまったときは、URL をいったん <code>https://ccfolia.com/</code> にして OK → チャット画面の URL に戻して OK で直ります。</li>
-        <li data-i18n><b>何も映らない</b> → ココフォリアへのログインが必要です（上の手順 4）。</li>
+        <li data-i18n><b>何も映らない</b> → 映すものがまだ無いのかもしれません。「ダイスの結果だけ」の窓は、ダイスを振るまで空のままです。秘匿タブを映すときは、ログインが必要です（上の手順 4）。</li>
         <li data-i18n><b>長い本文の先頭が見えない</b>（日記や手紙など） → 窓に収まらない分は切れます。「メッセージ」タブの<b>並び順を「新しいものを上に」</b>にすると先頭から表示されます（今度は末尾が切れます）。件数を 1 件にし、ブラウザソースの高さを上げて、文字を小さくすると収まりやすくなります。</li>
       </ul>
       <h2>ダイス用と秘匿チャット用を両方出すとき</h2>
@@ -687,14 +729,14 @@
   ブラウザだけで動く無料ツールです。作った CSS は自由に使えます。<br>
   <span data-i18n>ココフォリアの画面の作りが変わると、表示が崩れることがあります。いずれのサービスとも関係のない<strong>非公式</strong>のツールです。</span><br>
   <a href="https://shiki365.github.io/">ほかのツールも見る（shiki365 のツール置き場）</a> ・ <a href="https://shiki365.github.io/#contact">不具合の報告・感想</a> ・ <a href="https://marshmallow-qa.com/jisg2c3imbza76d">ほしいツールの要望（マシュマロ）</a> ・ <a href="https://sabunomisogi.booth.pm/items/8891048">開発を応援する（BOOTH）</a><br>
-  <span>v1.18</span> ・ <span>最終更新</span> 2026-12-24
+  <span>v1.19</span> ・ <span>最終更新</span> 2026-12-24
 </footer>
 
-<script src="presets.v1.js?v=10"></script>
-<script src="model.v1.js?v=3"></script>
-<script src="css.v1.js?v=13"></script>
-<script src="mock.v1.js?v=4"></script>
+<script src="presets.v1.js?v=11"></script>
+<script src="model.v1.js?v=4"></script>
+<script src="css.v1.js?v=14"></script>
+<script src="mock.v1.js?v=5"></script>
 <script src="pcfonts.v2.js"></script>
-<script src="app.v1.js?v=8"></script>
+<script src="app.v1.js?v=9"></script>
 </body>
 </html>

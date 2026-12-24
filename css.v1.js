@@ -30,6 +30,10 @@
  * at the middle of the log at the latest. (Until v1.17 the last N kept their height: the range ended
  * where the window was full, and with N > 10 the newest messages were never rendered.)
  * So div[data-index] has no box: gaps, animations and the like belong on its children.
+ *
+ * Speakers: a message carries no id of its character, but the name has the character's color as an inline
+ * style, which Chromium writes as "color: rgb(33, 150, 243);". That is what a speaker's rules match.
+ *
  * The list must not scroll, so flex alignment alone decides which side overflows: it gets
  * overflow: clip, not hidden. CCFOLIA scrolls the list to the newest message, and a hidden box
  * keeps that scroll offset, which hid the start of any message taller than the window.
@@ -75,13 +79,30 @@
   const HAS_RESULT = ":has(.MuiListItemText-secondary > .MuiTypography-body2)";
   const IS_SYSTEM = ":has(.MuiListItemAvatar-root > div:empty)";
   const hasResult = kind => `:has(.MuiListItemText-secondary > .${R[kind]})`;
-  // The messages the window shows ("dice only" / "no dice" / "no system messages"), as an `of S` filter; "" for all.
+  // A message by one of these speakers. Only the name itself has the color inline; the time inside it is a child.
+  const bySpeaker = colors => {
+    const list = [...new Set(colors)].map(c => `[style*="rgb(${hexToRgb(c).join(", ")})"]`);
+    return `:has(.MuiListItemText-primary${list.length > 1 ? `:is(${list.join(", ")})` : list[0]})`;
+  };
+  const speakerColors = (st, hidden) => st.speakers.list.filter(s => (s.look === "hide") === hidden).map(s => s.color);
+  const onlySpeakers = st => st.speakers.only && speakerColors(st, false).length > 0;
+  // The messages the window shows ("dice only" / "no dice" / "no system messages" / speakers), as an `of S` filter; "" for all.
   // Someone else's secret dice has no result span (its text is "Secret dice"), so "no dice" cannot leave it out.
-  const listFilter = L => (L.diceOnly ? HAS_RESULT
-    : (L.noDice ? `:not(${HAS_RESULT})` : "") + (L.hideSystem ? `:not(${IS_SYSTEM})` : ""));
-  const filterLabel = L => (L.diceOnly ? "ダイスの結果だけ（OBS 31 以降）"
-    : L.noDice && L.hideSystem ? "ダイスの結果とシステムメッセージを除く（OBS 31 以降）"
-    : L.noDice ? "ダイスの結果を除く（OBS 31 以降）" : "システムメッセージを除く（OBS 31 以降）");
+  function listFilter(st) {
+    const L = st.list, hidden = speakerColors(st, true);
+    return (L.diceOnly ? HAS_RESULT : (L.noDice ? `:not(${HAS_RESULT})` : "") + (L.hideSystem ? `:not(${IS_SYSTEM})` : ""))
+      + (onlySpeakers(st) ? bySpeaker(speakerColors(st, false)) : "") + (hidden.length ? `:not(${bySpeaker(hidden)})` : "");
+  }
+  function filterLabels(st) {
+    const L = st.list;
+    return [
+      L.diceOnly ? "ダイスの結果だけ（OBS 31 以降）"
+        : L.noDice && L.hideSystem ? "ダイスの結果とシステムメッセージを除く（OBS 31 以降）"
+        : L.noDice ? "ダイスの結果を除く（OBS 31 以降）" : L.hideSystem ? "システムメッセージを除く（OBS 31 以降）" : "",
+      onlySpeakers(st) ? "選んだ話し手の発言だけ（OBS 31 以降）" : "",
+      speakerColors(st, true).length ? "選んだ話し手の発言を除く（OBS 31 以降）" : "",
+    ].filter(Boolean);
+  }
   // A message, seen from the window (.MuiDrawer-paper).
   const ENTRY_IN_PANEL = '> [role="log"] > div:last-child > div[data-index]';
 
@@ -173,12 +194,13 @@
   // Dark specks as an SVG data URL. alpha 0..1 (same as the status bar maker)
   function grainUrl(alpha, size) {
     const s = size || 140, k = round(alpha * 3);
-    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${s}' height='${s}'>`
+    return svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' width='${s}' height='${s}'>`
       + "<filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/>"
       + `<feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${k} 0 0 0 ${round(-alpha * 1.35)}'/></filter>`
-      + "<rect width='100%' height='100%' filter='url(#g)'/></svg>";
-    return `url("data:image/svg+xml,${svg.replace(/%/g, "%25").replace(/#/g, "%23").replace(/</g, "%3C").replace(/>/g, "%3E")}")`;
+      + "<rect width='100%' height='100%' filter='url(#g)'/></svg>");
   }
+
+  const svgUrl = svg => `url("data:image/svg+xml,${svg.replace(/%/g, "%25").replace(/#/g, "%23").replace(/</g, "%3C").replace(/>/g, "%3E")}")`;
 
   // ---------------------------------------------------------------- writer
 
@@ -277,25 +299,66 @@
     const n = Math.max(1, Math.min(30, Math.round(L.count)));
     w.add(E, { display: "none" });
     w.add(`${E}:nth-last-child(-n+${n})`, { display: "contents" });
-    const filter = listFilter(L);
+    const filter = listFilter(st);
     if (filter) {
-      w.comment(t(filterLabel(L)));
+      w.comment(filterLabels(st).map(label => t(label)).join(" / "));
       // Older OBS drops these two rules and falls back to the plain "latest N" above.
       w.add(`${E}:not(:nth-last-child(-n+${n} of ${filter}))`, { display: "none" });
       w.add(`${E}:nth-last-child(-n+${n} of ${filter})`, { display: "contents" });
     }
   }
 
-  function cardRules(st, w) {
-    const C = st.card, AV = st.avatar, bubble = C.style === "bubble", plain = C.style === "plain";
-    const ITEM = E + PART.item, TEXT = E + PART.textCol;
-    const box = {
+  const isBubble = st => st.card.style === "bubble";
+  const accentWidth = st => (st.card.accent !== "none" ? st.card.accentW : 0);
+  // The name above the bubble instead of in it. A name on the same line as the text cannot leave it.
+  const nameOut = st => isBubble(st) && st.card.nameOut && st.name.show && st.name.style !== "colon";
+  // What the box of a message is drawn on.
+  const boxPart = st => (!isBubble(st) ? PART.item : nameOut(st) ? PART.body : PART.textCol);
+
+  function boxDecls(C) {
+    return {
       background: rgba(C.bg, C.bgAlpha),
       border: C.borderW > 0 ? `${px(C.borderW)} solid ${rgba(C.borderColor, C.borderAlpha)}` : "none",
       "border-radius": px(C.radius),
       "box-shadow": C.shadow > 0 ? `0 2px 10px rgba(0, 0, 0, ${round(C.shadow)})` : "none",
     };
-    const accentW = C.accent !== "none" ? C.accentW : 0;
+  }
+
+  // A tail at the bottom hangs out of the bubble, and the list cuts off what leaves the message.
+  const TAIL_H = 13;
+  const tailRoom = st => (isBubble(st) && st.card.tail === "bottom" ? TAIL_H + st.card.borderW * 2 : 0);
+
+  // The bubble: a box with room for the accent line on the side of the icon.
+  function bubbleDecls(st, right) {
+    const C = st.card, line = px(C.padX + accentWidth(st));
+    return Object.assign({ padding: `${px(C.padY)} ${right ? line : px(C.padX)} ${px(C.padY)} ${right ? px(C.padX) : line}` }, boxDecls(C));
+  }
+
+  // The tail of a bubble, pointing at the icon or down.
+  function tailDecls(st, right, bg) {
+    const C = st.card, bw = C.borderW, near = Math.min(14, st.avatar.size / 2 - 7);
+    const y = nameOut(st) || near <= 6 ? 8 : near, edge = right ? "right" : "left";
+    if (C.tail !== "bottom" && !bw) {
+      return { content: '""', position: "absolute", [edge]: "-7px", top: px(y), width: "0", height: "0",
+        border: "7px solid transparent", [`border-${edge}`]: "0", [`border-${right ? "left" : "right"}-color`]: bg };
+    }
+    // At the bottom, or with a border line to carry on: a picture. It starts on the inner edge of the
+    // border, so its filling covers the line and the bubble looks open where the tail begins.
+    const down = C.tail === "bottom", W = down ? 18 : 14, H = (down ? TAIL_H : 9) + bw, m = bw;
+    const at = (x, d) => (down ? [x + m, d] : right ? [d, x + m] : [H + m - d, x + m]).map(v => round(v, 10)).join(" ");
+    const line = `${at(0, bw / 2)}L${at(W / 2, H)}L${at(W, bw / 2)}`;
+    const size = down ? [W + 2 * m, H + m] : [H + m, W + 2 * m];
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${size[0]}' height='${size[1]}'>`
+      + `<path fill='${bg}' d='M${at(0, 0)}L${line}L${at(W, 0)}z'/>`
+      + (bw ? `<path fill='none' stroke='${rgba(C.borderColor, C.borderAlpha)}' stroke-width='${bw}' stroke-linejoin='round' d='M${line}'/>` : "") + "</svg>";
+    return Object.assign({ content: '""', position: "absolute", width: px(size[0]), height: px(size[1]), background: `${svgUrl(svg)} no-repeat` },
+      down ? { top: "100%", [edge]: px(Math.max(14, C.radius)) } : { [right ? "left" : "right"]: "100%", top: px(Math.max(y - m, C.radius - m)) });
+  }
+
+  function cardRules(st, w) {
+    const C = st.card, AV = st.avatar, bubble = isBubble(st), plain = C.style === "plain";
+    const ITEM = E + PART.item, TEXT = E + PART.textCol, BOX = E + boxPart(st);
+    const box = boxDecls(C), accentW = accentWidth(st);
 
     // flex: none, or a message would shrink instead of overflowing the window.
     // Its size goes to 0 at the end of "fade out", so what adds to its height gets no !important.
@@ -303,20 +366,17 @@
     w.comment(t("1件ぶんの箱"));
     w.add(ITEM, Object.assign({
       display: "flex", "align-items": AV.align === "center" && !scrolls(st) ? "center" : "flex-start", gap: AV.show ? px(AV.gap) : "0",
-      width: "100%", flex: "none", margin: `${px(st.list.gap)} 0 0`, "box-sizing": "border-box", position: "relative", "min-height": "0", "text-align": "left",
-      padding: bubble ? "0" : `${px(C.padY)} ${px(C.padX)} ${px(C.padY)} ${px(C.padX + (plain ? accentW + (accentW ? 6 : 0) : accentW))}`,
+      width: C.style === "card" && C.fit ? "fit-content" : "100%", "max-width": C.style === "card" && C.fit ? "100%" : undefined,
+      flex: "none", margin: `${px(st.list.gap)} 0 0`, "box-sizing": "border-box", position: "relative", "min-height": "0", "text-align": "left",
+      padding: bubble ? (tailRoom(st) ? `0 0 ${px(tailRoom(st))}` : "0") : `${px(C.padY)} ${px(C.padX)} ${px(C.padY)} ${px(C.padX + (plain ? accentW + (accentW ? 6 : 0) : accentW))}`,
     }, bubble || plain ? { background: "transparent", border: "none", "border-radius": "0", "box-shadow": "none" } : box), SIZE);
     w.add(E + PART.actions, { display: "none" });
 
-    w.add(TEXT, Object.assign({ margin: "0", "min-width": "0", flex: "1 1 auto", display: "block", position: bubble ? "relative" : "static" },
-      bubble ? Object.assign({ padding: `${px(C.padY)} ${px(C.padX)} ${px(C.padY)} ${px(C.padX + accentW)}` }, box) : {}));
-    if (bubble) {
-      // A tail pointing at the icon.
-      w.add(`${TEXT}::before`, {
-        content: '""', position: "absolute", left: "-7px", top: px(Math.min(14, AV.size / 2 - 7) > 6 ? Math.min(14, AV.size / 2 - 7) : 8),
-        width: "0", height: "0", border: "7px solid transparent", "border-left": "0", "border-right-color": rgba(C.bg, C.bgAlpha),
-      });
-    }
+    // A bubble as wide as its text, with some room left on the far side when there is an icon to talk from.
+    const fit = bubble && C.fit;
+    w.add(TEXT, Object.assign({ margin: "0", "min-width": "0", flex: fit && !nameOut(st) ? "0 1 auto" : "1 1 auto", "max-width": fit && AV.show ? "88%" : undefined,
+      display: "block", position: bubble ? "relative" : "static" }, bubble && !nameOut(st) ? bubbleDecls(st) : {}));
+    if (bubble && C.tail !== "none") w.add(`${BOX}::before`, tailDecls(st, false, rgba(C.bg, C.bgAlpha)));
 
     w.add(E + PART.divider, C.divider
       ? { display: "block", width: "100%", flex: "none", margin: `${px(Math.max(2, C.padY / 2))} 0 0`, border: "0", "border-top": `1px solid ${rgba(C.dividerColor, C.dividerAlpha)}`, height: "0" }
@@ -329,8 +389,7 @@
       for (const kind of ["success", "failure", "neutral"]) w.add(E + hasResult(kind), { "--cw-res": st.result[kind] });
     }
     if (C.resultBorder) {
-      const host = bubble ? TEXT : ITEM;
-      w.add(host.split(E).join(E + ":is(" + ["success", "failure"].map(hasResult).join(", ") + ")"), {
+      w.add(BOX.split(E).join(E + ":is(" + ["success", "failure"].map(hasResult).join(", ") + ")"), {
         "border-color": "var(--cw-res)", "box-shadow": `0 0 12px ${"var(--cw-res)"}`,
       });
     }
@@ -348,7 +407,7 @@
         background: "currentColor", "border-radius": `${px(C.radius)} 0 0 ${px(C.radius)}`, "pointer-events": "none",
       });
     } else if (C.accent === "fixed" || C.accent === "result") {
-      w.add((bubble ? TEXT : ITEM) + "::after", {
+      w.add(BOX + "::after", {
         content: '""', position: "absolute", left: "0", top: "0", bottom: "0", width: px(C.accentW), "pointer-events": "none",
         background: C.accent === "result" ? `var(--cw-res, ${C.accentColor})` : C.accentColor,
         "border-radius": `${px(C.radius)} 0 0 ${px(C.radius)}`,
@@ -419,6 +478,7 @@
     if (clamp) Object.assign(decls, { display: "-webkit-box", "-webkit-box-orient": "vertical", "-webkit-line-clamp": String(T.clamp) });
     // The page sets overflow-x: clip inline, which cuts the outline and glow at the left and right edges.
     Object.assign(decls, { "overflow-x": "visible", "overflow-y": clamp ? "clip" : "visible" });
+    if (nameOut(st)) Object.assign(decls, { position: "relative", "box-sizing": "border-box", width: st.card.fit ? "fit-content" : "auto", "max-width": "100%" }, bubbleDecls(st));
     w.add(BODY, decls);
     if (!T.termLine) w.add(E + PART.term, { "text-decoration": "none" });
     w.add(E + PART.edited, { display: "none" });
@@ -452,6 +512,63 @@
       w.add(`${E} .MuiListItemText-secondary > .${R[kind]}`, d);
     }
     if (RS.flash) keyframe("cw-flash", "0% { filter: brightness(2.2); } 100% { filter: brightness(1); }");
+  }
+
+  // ---------------------------------------------------------------- speakers
+
+  /**
+   * The looks of single speakers. "right" mirrors the message (icon, tail and accent line on the right) and shrinks its
+   * text column, so everything hugs that edge and still reads from the left. "narration" leaves only the text, centered.
+   * The selectors are those of the rules above plus :has(), so they win; an older OBS drops them all.
+   */
+  function speakerRules(st, w) {
+    const C = st.card, N = st.name, bubble = isBubble(st), out = nameOut(st), accentW = accentWidth(st);
+    const inline = N.show && N.style === "colon", LOOK = Object.fromEntries(P.SPEAKER_LOOKS);
+    for (const s of st.speakers.list) {
+      const right = s.look === "right", narration = s.look === "narration";
+      if (s.look === "hide" || !(right || narration || s.bare || s.recolor)) continue;
+      const S = E + bySpeaker([s.color]), BOX = S + boxPart(st), bg = s.recolor ? rgba(s.bg, s.bgAlpha) : rgba(C.bg, C.bgAlpha);
+      const far = C.padX + accentW + (C.style === "plain" && accentW ? 6 : 0);
+      w.comment(t("{name}（{color}）: {look}（OBS 31 以降）", { name: s.name.trim() || t("話し手"), color: s.color, look: t(LOOK[s.look]) }));
+
+      if (right) {
+        w.add(S + PART.item, Object.assign({ "flex-direction": "row-reverse" }, C.style === "card" && C.fit ? { "align-self": "flex-end" } : {},
+          bubble || !accentW ? {} : { "padding-left": px(C.padX), "padding-right": px(far) }));
+        w.add(S + PART.textCol, Object.assign({ flex: "0 1 auto" }, bubble && !out ? { padding: bubbleDecls(st, true).padding } : {}));
+        if (N.show && !inline) w.add(S + PART.name, { width: "fit-content", "max-width": "100%", "margin-left": "auto" });
+        if (!inline) w.add(S + PART.body, Object.assign({ width: "fit-content", "max-width": "100%", "margin-left": "auto" }, out ? { padding: bubbleDecls(st, true).padding } : {}));
+      }
+      if (accentW && !narration) {
+        // In a scrolling text column the line reaches back over the padding and the icon (see cardRules).
+        const shifted = C.accent === "char" && scrollPart(st) === "text" && !bubble;
+        const at = px(shifted ? -(far + (s.bare ? 0 : st.avatar.size + st.avatar.gap)) : 0), line = C.accent === "char" ? S + PART.name + "::before" : BOX + "::after";
+        if (right) w.add(line, { left: "auto", right: at, "border-radius": `0 ${px(C.radius)} ${px(C.radius)} 0` });
+        else if (shifted && s.bare) w.add(line, { left: at });
+      }
+      if (bubble && C.tail !== "none" && !narration && (right || s.recolor)) {
+        w.add(BOX + "::before", Object.assign(right ? { left: "auto", right: "auto", border: "none" } : {}, tailDecls(st, right, bg)));
+      }
+
+      if (narration || s.bare) {
+        w.add(S + PART.avatarCol, { display: "none" });
+        // While the text alone scrolls, the sum of its way counts on the height of the name.
+        w.add(S + PART.name, scrollPart(st) === "body" ? { visibility: "hidden" }
+          : { "font-size": "0", "line-height": "0", height: "0", margin: "0", padding: "0", border: "none", overflow: "visible" });
+        w.add([S + PART.name + "::after", S + PART.time], { display: "none" });
+      }
+      if (narration) {
+        w.add([S + PART.name + "::before", BOX + "::before", BOX + "::after"], { display: "none" });
+        w.add(S + PART.item, Object.assign({ "justify-content": "center" }, C.style === "card" && C.fit ? { "align-self": "center" } : {}));
+        w.add(S + PART.textCol, { "max-width": "100%", "text-align": "center" });
+        w.add(S + PART.body, Object.assign({ "text-align": "center" }, out ? { "margin-left": "auto", "margin-right": "auto" } : {}));
+        if (st.result.newLine) w.add(S + PART.result, { "margin-left": "auto", "margin-right": "auto" });
+        w.add(BOX, { background: s.recolor ? bg : "transparent", border: "none", "box-shadow": "none", "border-radius": px(C.radius) });
+      } else if (s.recolor) {
+        w.add(BOX, { background: bg, "border-radius": px(C.radius) });
+      }
+      // The color of a result without success or failure was chosen for the usual box, so it follows the text.
+      if (s.recolor) w.add([S + PART.body, ...(st.result.style === "fill" ? [] : [`${S} .MuiListItemText-secondary > .${R.neutral}`])], { color: s.text, "-webkit-text-fill-color": s.text });
+    }
   }
 
   // ---------------------------------------------------------------- title
@@ -596,9 +713,10 @@
   // Scrolling a long message only works with one message on screen: with more, it would slide over the others.
   const scrolls = st => !!st.motion.scroll && Math.round(st.list.count) === 1;
   // What moves: only the message text (the name stays), the text column (the icon stays), or the
-  // whole box. A name on the same line as the text ("Name: text") cannot be split from it.
+  // whole box. A name on the same line as the text ("Name: text") cannot be split from it, and
+  // with the name outside the bubble the text would leave its bubble.
   const scrollPart = st => (!scrolls(st) ? ""
-    : st.motion.scrollBody && st.name.show && st.name.style !== "colon" ? "body"
+    : st.motion.scrollBody && st.name.show && st.name.style !== "colon" && !nameOut(st) ? "body"
     : st.avatar.show ? "text" : "item");
 
   function motionRules(st, w, keyframe) {
@@ -622,8 +740,8 @@
         // The name gets an exact height (one line, line-height 1.35) so that this sum is right.
         const N = st.name;
         const nameH = N.size * 1.35 + (N.style === "underline" ? N.size * 0.12 + 2 : N.style === "badge" ? N.size * 0.24 : 0) + N.gap;
-        const border = C.borderW > 0 && (C.style === "card" || bubble) ? 2 * C.borderW : 0;
-        const off = px(2 * C.padY + border + nameH);
+        const border = C.borderW > 0 && (C.style === "card" || bubble) ? 2 * C.borderW : 0, room = tailRoom(st);
+        const off = px(2 * C.padY + border + nameH + room);
         // `over` is how far the text sticks out below the window. The text moves up by that much, and
         // the clip moves with it: the top is cut as far as it has gone up (so it disappears just under
         // the name instead of sliding behind it) and the bottom as far as it still sticks out (so it
@@ -635,10 +753,10 @@
         w.add(E + PART.name, { height: px(N.size * 1.35), "box-sizing": "content-box", flex: "none" });
         // The box (in a bubble, the bubble) is no taller than the window, so its bottom edge stays in view.
         const BOX = E + (bubble ? PART.textCol : PART.item);
-        w.add(BOX, { "max-height": "100cqh", "box-sizing": "border-box", "overflow-x": "visible", "overflow-y": "clip" });
+        w.add(BOX, { "max-height": room ? `calc(100cqh - ${px(room)})` : "100cqh", "box-sizing": "border-box", "overflow-x": "visible", "overflow-y": "clip" });
       } else {
         const text = part === "text";
-        const around = text && !bubble ? 2 * C.padY + (C.style === "card" && C.borderW > 0 ? 2 * C.borderW : 0) : 0;
+        const around = !text ? 0 : bubble ? tailRoom(st) : 2 * C.padY + (C.style === "card" && C.borderW > 0 ? 2 * C.borderW : 0);
         const to = around ? `calc(100cqh - 100% - ${px(around)})` : "calc(100cqh - 100%)";
         if (text) {
           keyframe("cw-scroll", `from { transform: translateY(0); } to { transform: translateY(min(0px, ${to})); }`);
@@ -688,6 +806,30 @@
     w.add(`html:hover ${SEL.panel}`, { animation: "none", opacity: "1" });
   }
 
+  // ---------------------------------------------------------------- guide
+
+  /**
+   * On any other page of CCFOLIA the window cannot work, so say in the picture what to change. The room itself is the
+   * usual mistake. Each page is told apart by something only it has: never by the lack of something, or a
+   * change at CCFOLIA could put the guide on a stream. The real URL stays out of it, for the same reason.
+   * (1.38.7: body.noscroll = room, body.transparent = a character, a header right under #root = the rest.)
+   */
+  function guideRules(st, w, keyframe) {
+    if (!st.guide.url) return;
+    w.comment(t("URL がちがうときの案内（チャットの画面では出ません）"));
+    // :is() skips what an older OBS does not know (:has), so the first two still work there. Not while the
+    // mouse is on it: that is OBS "Interact", open to log in on one of these pages.
+    w.add("html:not(:hover) > body:is(.noscroll, .transparent, :has(> #root > header.MuiAppBar-root, > #root > div > header.MuiAppBar-root))::after", {
+      content: cssString(t("チャットの画面ではないページが開いています。") + "\n" + t("OBS のブラウザソースの URL を、末尾が /chat のものにしてください。") + "\n"
+        + t("https://ccfolia.com/rooms/{ルームID}/chat")),
+      position: "fixed", left: "10px", right: "10px", top: "10px", "z-index": "2147483647", "box-sizing": "border-box", padding: "10px 14px",
+      background: "rgba(24, 20, 16, 0.94)", "border-left": "5px solid #ffb02e", "border-radius": "4px", "pointer-events": "none", "white-space": "pre-line",
+      color: "#ffffff", "-webkit-text-fill-color": "#ffffff", font: '700 14px/1.7 "Yu Gothic UI", "Meiryo", sans-serif', "text-align": "left",
+      animation: "cw-guide 0.4s ease-out 3s both",
+    }, ["animation"]);
+    keyframe("cw-guide", "from { opacity: 0; }");
+  }
+
   // ---------------------------------------------------------------- build
 
   function build(st, opts) {
@@ -699,6 +841,7 @@
     const T = st.title;
     const usesTab = T.source === "tab" || T.source === "textTab";
     const needs31 = st.list.diceOnly || st.list.noDice || st.list.hideSystem || st.card.accent === "result" || st.card.resultBorder;
+    const speakers = st.speakers.list.length > 0;
 
     const uses = [[st.text.font, st.text.weight, st.text.fontName], [st.result.font, st.result.weight, st.result.fontName]];
     if (st.name.show) uses.push([st.name.font, st.name.weight, st.name.fontName]);
@@ -717,6 +860,7 @@
       t("       ソースを右クリック →「対話」→ 窓にマウスを乗せるとタブが出るので、映したいタブを選ぶ。"),
       t("       タブの選択は保存されないので、OBS を起動し直したら選び直してください。"),
       ...(needs31 ? [t("   ■ ダイスだけ表示・成否の色分けは OBS 31 以降で動きます。")] : []),
+      ...(speakers ? [t("   ■ 話し手ごとの見た目は OBS 31 以降で動きます。キャラの色を変えたら、CSS も作り直してください。")] : []),
       ...(scrolls(st) ? [t("   ■ 長い本文をゆっくり流すのは OBS 31 以降で動きます（古い OBS では先頭が出たまま止まります）。")] : []),
       ...pcFontNote(uses),
       "   ========================================================================== */",
@@ -741,8 +885,10 @@
     nameRules(st, w);
     textRules(st, w);
     resultRules(st, w, keyframe);
+    speakerRules(st, w);
     motionRules(st, w, keyframe);
     hoverRules(st, w);
+    guideRules(st, w, keyframe);
 
     for (const [name, body] of keyframes) w.raw(`@keyframes ${name} { ${body} }`);
     return w.out.join("\n") + "\n";
