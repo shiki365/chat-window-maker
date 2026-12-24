@@ -14,7 +14,8 @@
   const clone = value => JSON.parse(JSON.stringify(value));
   const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
   const LOOK_KEYS = ["panel", "title", "members", "list", "card", "avatar", "name", "text", "result", "motion"];
-  // CCFOLIA renders 50 extra messages beyond the visible range, so up to 50 latest ones are always in the DOM.
+  // CCFOLIA renders the newer half of the loaded messages and 10 more (see css.v1.js), so once a log has
+  // 40 messages the latest 30 are always in the DOM. (A shorter log may leave out up to 4 of its oldest.)
   const MAX_COUNT = 30;
 
   function deepMerge(base, patch) {

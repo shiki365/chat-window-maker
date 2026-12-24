@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <script src="i18n.v1.js"></script>
-<script src="lang.en.v1.js?v=6"></script>
-<script src="lang.ko.v1.js?v=6"></script>
+<script src="lang.en.v1.js?v=7"></script>
+<script src="lang.ko.v1.js?v=7"></script>
 <script src="theme.v1.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>チャットウィンドウメーカー | ココフォリア × OBS</title>
@@ -238,8 +238,8 @@
     </div>
   </div>
   <h1>チャットウィンドウメーカー</h1>
-  <p>ココフォリアのダイスの結果や秘匿チャットを、OBS に好きなデザインで映すための「カスタムCSS」を作ります。右のプレビューでメッセージを送りながら確かめられます。すべてブラウザの中だけで処理され、入力した内容がどこかに送られることはありません。マシュマロでいただいた要望から生まれたツールです。</p>
-  <p class="notice">2026年12月下旬にココフォリアの画面の作りが変わり、これより前に作った CSS は正しく表示されなくなりました（v1.17 で対応）。お使いの方は、「CSS をコピー」し直して、OBS のブラウザソースの「カスタムCSS」に貼り替えてください。</p>
+  <p>ココフォリアのダイスの結果や秘匿チャットを、OBS に好きなデザインで映すための「カスタムCSS」を作ります。プレビューでメッセージを送りながら確かめられます。すべてブラウザの中だけで処理され、入力した内容がどこかに送られることはありません。マシュマロでいただいた要望から生まれたツールです。</p>
+  <p class="notice">2026年12月下旬にココフォリアの画面の作りが変わり、それより前に作った CSS は正しく表示されなくなりました。また、12月24日に公開した v1.17 の CSS には、件数を 11 件以上にすると新しい発言が出なくなる不具合がありました（どちらも v1.18 で直しています）。お使いの方は、「CSS をコピー」し直して、OBS のブラウザソースの「カスタムCSS」に貼り替えてください。</p>
 </header>
 
 <main>
@@ -448,12 +448,14 @@
           <span class="with-value"><input type="range" data-bind="text.spacing" min="0" max="0.3" step="0.01"><output data-out="text.spacing" data-fmt="em"></output></span></div>
         <div class="row" data-show="name.style!=colon|name.show=false"><label>長い文</label>
           <span class="with-value"><input type="range" data-bind="text.clamp" min="0" max="10" step="1"><output data-out="text.clamp" data-fmt="lines"></output></span></div>
+        <div class="row"><label>用語集の言葉</label><label class="check"><input type="checkbox" data-bind="text.termLine"> 下線を出す</label></div>
         <div class="row"><label>ふちどり</label><select data-bind="text.outline" data-options="OUTLINES"></select></div>
         <div class="row" data-show="text.outline!=none"><label>ふちの色</label>
           <span class="color-alpha"><input type="color" data-bind="text.outlineColor"><input type="range" data-bind="text.outlineAlpha" min="0" max="1" step="0.01"><output data-out="text.outlineAlpha" data-fmt="pct"></output></span></div>
         <div class="row" data-show="text.outline=stroke"><label>ふちの太さ</label>
           <span class="with-value"><input type="range" data-bind="text.outlineW" min="1" max="5" step="0.5"><output data-out="text.outlineW" data-fmt="px"></output></span></div>
         <p class="desc">「長い文」を 1 以上にすると、その行数より長いメッセージは「…」で切ります。ふちどりは名前とダイスの結果にもかかります。</p>
+        <p class="desc">「用語集の言葉」は、ココフォリアの Rulebook App 連携で、発言の中の用語に付く下線のことです。映像では説明文を開けないので、最初は消してあります。</p>
         <p class="desc" data-show="title.font=pc|name.font=pc|text.font=pc|result.font=pc" data-i18n>「名前で指定（PCのフォント）」では、この PC に入れたフォントが使えます。<b>OBS を動かす PC にも同じフォントが入っている必要があります。</b></p>
       </fieldset>
 
@@ -522,12 +524,12 @@
         </div>
         <p class="desc" data-i18n>ダイス速報のように、振ったときだけ出したい場合に。消えたメッセージのぶん、ほかのメッセージが詰まります。<br>
           OBS でソースを読み込み直すと、消えていたメッセージもいったん出てから消えます。<br>
-          プレビューでは設定を変えるたびに動きが最初からやり直されるので、全部消えたら右のボタンでメッセージを送ってください。</p>
+          プレビューでは設定を変えるたびに動きが最初からやり直されるので、全部消えたら「メッセージを送って確かめる」のボタンで送ってください。</p>
       </fieldset>
 
       <fieldset>
         <legend>確かめ方</legend>
-        <p class="desc">右の「メッセージを送って確かめる」のボタンを押すと、プレビューに新しいメッセージが届きます。動きや、件数を超えたときの入れ替わりを確かめられます。</p>
+        <p class="desc">「メッセージを送って確かめる」のボタンを押すと、プレビューに新しいメッセージが届きます。動きや、件数を超えたときの入れ替わりを確かめられます。</p>
       </fieldset>
     </section>
 
@@ -685,14 +687,14 @@
   ブラウザだけで動く無料ツールです。作った CSS は自由に使えます。<br>
   <span data-i18n>ココフォリアの画面の作りが変わると、表示が崩れることがあります。いずれのサービスとも関係のない<strong>非公式</strong>のツールです。</span><br>
   <a href="https://shiki365.github.io/">ほかのツールも見る（shiki365 のツール置き場）</a> ・ <a href="https://shiki365.github.io/#contact">不具合の報告・感想</a> ・ <a href="https://marshmallow-qa.com/jisg2c3imbza76d">ほしいツールの要望（マシュマロ）</a> ・ <a href="https://sabunomisogi.booth.pm/items/8891048">開発を応援する（BOOTH）</a><br>
-  <span>v1.17</span> ・ <span>最終更新</span> 2026-12-24
+  <span>v1.18</span> ・ <span>最終更新</span> 2026-12-24
 </footer>
 
-<script src="presets.v1.js?v=9"></script>
-<script src="model.v1.js?v=2"></script>
-<script src="css.v1.js?v=12"></script>
-<script src="mock.v1.js?v=3"></script>
+<script src="presets.v1.js?v=10"></script>
+<script src="model.v1.js?v=3"></script>
+<script src="css.v1.js?v=13"></script>
+<script src="mock.v1.js?v=4"></script>
 <script src="pcfonts.v2.js"></script>
-<script src="app.v1.js?v=7"></script>
+<script src="app.v1.js?v=8"></script>
 </body>
 </html>

@@ -547,7 +547,7 @@
     switchTab($$("[data-tab]").some(b => b.dataset.tab === tab) ? tab : "window");
     loadState(loadSaved() || M.defaultState());
     setupFrame();
-    status(t("準備ができました。左で形や色を選ぶと、右のプレビューにすぐ反映されます。"));
+    status(t("準備ができました。形や色を選ぶと、プレビューにすぐ反映されます。"));
   }
 
   init();

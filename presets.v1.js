@@ -108,7 +108,7 @@
     name: { show: true, font: "notosans", fontName: "", weight: 700, size: 13, colorMode: "char", color: "#f2efe6", style: "text",
       time: false, timeColor: "#ffffff", timeAlpha: 0.5, gap: 2 },
     text: { font: "notosans", fontName: "", weight: 400, size: 15, color: "#f2efe6", lineHeight: 1.55, spacing: 0.02,
-      outline: "shadow", outlineColor: "#000000", outlineAlpha: 0.8, outlineW: 2, clamp: 0 },
+      outline: "shadow", outlineColor: "#000000", outlineAlpha: 0.8, outlineW: 2, clamp: 0, termLine: false },
     result: { font: "notosans", fontName: "", weight: 700, size: 16, newLine: true, style: "text",
       success: "#5cc8ff", failure: "#ff5c7a", neutral: "#e8e4da", glow: false, flash: false },
     motion: { enter: "slideUp", enterDur: 0.35, exit: false, exitAfter: 12, exitDur: 0.6, exitPanel: false, scroll: false, scrollWait: 2, scrollDur: 30, scrollBody: true },
@@ -235,12 +235,13 @@
   };
 
   // kind: chat | success | failure | neutral | system | secret (someone else's secret dice)
+  // term: a word of the text that is in the room's rulebook glossary (CCFOLIA underlines it)
   const SAMPLE_MESSAGES = {
     main: [
       // CCFOLIA posts "/system [ name ] label : old → new" when a status changes (":HP-2" etc.); "/system " is stripped.
       { who: "system", kind: "system", text: "[ 黒崎 蓮 ] HP : 12 → 10" },
       { who: "kp", kind: "chat", text: "門をくぐると、雨に濡れた洋館が目の前に建っている。" },
-      { who: "hinata", kind: "success", text: "CC<=65 【目星】", result: "(1D100<=65) ＞ 23 ＞ 成功" },
+      { who: "hinata", kind: "success", text: "CC<=65 【目星】", term: "目星", result: "(1D100<=65) ＞ 23 ＞ 成功" },
       { who: "ren", kind: "failure", text: "CC<=40 【聞き耳】", result: "(1D100<=40) ＞ 88 ＞ 失敗" },
       { who: "shizuku", kind: "chat", text: "玄関の扉、少しだけ開いてませんか……？" },
       { who: "kp", kind: "neutral", text: "1D6 【ダメージ】", result: "(1D6) ＞ 4" },

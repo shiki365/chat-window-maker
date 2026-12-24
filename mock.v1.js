@@ -5,6 +5,7 @@
  * Class names starting with "ccf-" exist only here; the generated CSS must never rely on them.
  * The page's own styles are kept (no CssBaseline, so boxes are content-box; body is #202020;
  * the message list is virtualized), so a CSS that forgets to override something breaks here too.
+ * The virtualizer, the inline overflow-x of the text and the glossary terms are those of 1.38.7 (2026-12-24).
  *
  * Its texts follow the page's language (i18n.v1.js), as CCFOLIA itself shows English and Korean:
  * labels, tab names, sample names, lines and dice results.
@@ -56,6 +57,7 @@ img { vertical-align: middle; user-select: none; }
 .MuiTypography-caption { font-family: ${FONT}; font-weight: 400; font-size: 0.75rem; line-height: 1.66; letter-spacing: 0.03333em; }
 .MuiTypography-noWrap { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .MuiListItemText-primary, .MuiListItemText-secondary { display: block; }
+.ccf-term { cursor: pointer; text-decoration: underline; text-decoration-color: #888; }
 .ccf-text-primary { color: #fff; }
 .ccf-text-secondary { color: rgba(255, 255, 255, 0.7); }
 .${P.RESULT_CLASS.success} { color: #2196f3; }
@@ -199,6 +201,12 @@ img { vertical-align: middle; user-select: none; }
     return `<div class='MuiToolbar-root MuiToolbar-gutters MuiToolbar-dense ccf-members-bar'><div class='MuiAvatarGroup-root' role='group' aria-label='${esc(t("チャットに参加中のユーザー"))}'>${avatars.join("")}</div></div>`;
   }
 
+  // A word CCFOLIA found in a rulebook's glossary ("Rulebook App" in the room settings, since 1.38): underlined, no class name of its own.
+  function bodyHtml(m) {
+    const text = esc(t(m.text)), term = m.term ? esc(t(m.term)) : "";
+    return term ? text.replace(term, `<span class='ccf-term'>${term}</span>`) : text;
+  }
+
   // One message, as CCFOLIA renders it: <div data-index> <ListItem/> <Divider/> </div>
   function entryHtml(index, m) {
     const s = P.SPEAKERS[m.who] || P.SPEAKERS.kp;
@@ -216,48 +224,96 @@ img { vertical-align: middle; user-select: none; }
       + `<div class='MuiListItemAvatar-root MuiListItemAvatar-alignItemsFlexStart'>${avatar}</div>`
       + "<div class='MuiListItemText-root MuiListItemText-multiline'>"
       + `<h6 class='MuiTypography-root MuiTypography-subtitle2 MuiTypography-noWrap MuiListItemText-primary'${system ? "" : ` style='color: ${s.color};'`}>${primary}</h6>`
-      + `<p class='MuiTypography-root MuiTypography-body2 MuiListItemText-secondary ${system ? "ccf-text-secondary" : "ccf-text-primary"}' style='word-break: break-all; white-space: pre-wrap; overflow-wrap: anywhere;'>${esc(t(m.text))}${result}</p>`
+      + `<p class='MuiTypography-root MuiTypography-body2 MuiListItemText-secondary ${system ? "ccf-text-secondary" : "ccf-text-primary"}' style='word-break: break-all; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: clip;'>${bodyHtml(m)}${result}</p>`
       + `</div>${actions}</div>`
       + "<hr class='MuiDivider-root MuiDivider-middle MuiDivider-light'></div>";
   }
 
-  // Imitates @tanstack/react-virtual as CCFOLIA uses it: the outer box gets the sum of the
-  // measured item heights (hidden items measure 0) and the list sticks to the bottom.
+  // Imitates @tanstack/react-virtual as CCFOLIA uses it: only the messages in the visible range and
+  // OVERSCAN more on each side are in the page. The range comes from the heights measured so far, and
+  // a message counts as ESTIMATE px until it has been rendered once. So a CSS that changes the measured
+  // heights can keep the newest messages from ever being rendered - here too.
+  const OVERSCAN = 10, ESTIMATE = 100;
+
+  function visibleRange(sizes, scrollTop, height) {
+    const last = sizes.length - 1, starts = [0];
+    if (last < 0) return [0, -1];
+    sizes.forEach((h, i) => starts.push(starts[i] + h));
+    const from = Math.min(scrollTop, Math.max(starts[last + 1] - height, 0));
+    let lo = 0, hi = last, start = -1;
+    while (start < 0 && lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (starts[mid] < from) lo = mid + 1;
+      else if (starts[mid] > from) hi = mid - 1;
+      else start = mid;
+    }
+    if (start < 0) start = Math.max(0, lo - 1);
+    let end = start;
+    while (end < last && starts[end + 1] < from + height) end++;
+    return [Math.max(0, start - OVERSCAN), Math.min(last, end + OVERSCAN)];
+  }
+
+  // Adds and removes messages until just that range is in the page. The others stay the same elements.
+  function renderRange(outer, messages, [from, to]) {
+    const have = new Map();
+    let changed = false;
+    for (const el of [...outer.children]) {
+      const i = Number(el.dataset.index);
+      if (i >= from && i <= to) have.set(i, el);
+      else { el.remove(); changed = true; }
+    }
+    for (let i = to, next = null; i >= from; i--) {
+      if (!have.has(i)) {
+        if (next) next.insertAdjacentHTML("beforebegin", entryHtml(i, messages[i]));
+        else outer.insertAdjacentHTML("beforeend", entryHtml(i, messages[i]));
+        have.set(i, next ? next.previousElementSibling : outer.lastElementChild);
+        changed = true;
+      }
+      next = have.get(i);
+    }
+    return changed;
+  }
+
   function layout(doc) {
-    const outer = doc.querySelector(".ccf-vouter");
-    if (!outer) return;
-    const mem = doc.defaultView.__ccf || {};
+    const outer = doc.querySelector(".ccf-vouter"), mem = doc.defaultView.__ccf;
+    if (!outer || !mem) return;
+    const list = doc.querySelector('[role="log"]');
     // The real virtualizer renders no messages while the list is 0px tall, and nothing makes it
     // taller again (seen in OBS, 2026-09-15). Reproduced so such a CSS looks empty here too.
-    if (doc.querySelector('[role="log"]').clientHeight === 0) {
+    if (list.clientHeight === 0) {
       if (outer.children.length) outer.replaceChildren();
-      mem.detached = true;
       if (outer.style.height !== "0px") outer.style.height = "0px";
       return;
     }
-    if (mem.detached) {
-      mem.detached = false;
-      outer.insertAdjacentHTML("beforeend", mem.messages.map((m, i) => entryHtml(i, m)).join(""));
+    const sizeOf = m => (mem.sizes.has(m.id) ? mem.sizes.get(m.id) : ESTIMATE);
+    for (let round = 0, again = true; again && round < 200; round++) {
+      again = renderRange(outer, mem.messages, visibleRange(mem.messages.map(sizeOf), list.scrollTop, list.offsetHeight));
+      for (const el of outer.children) {
+        const { id } = mem.messages[el.dataset.index], h = el.offsetHeight;
+        if (mem.sizes.get(id) !== h) { mem.sizes.set(id, h); again = true; }
+      }
+      let total = 0;
+      const starts = mem.messages.map(m => { const at = total; total += sizeOf(m); return at; });
+      for (const el of outer.children) {
+        const place = `translate3d(0px, ${Math.round(starts[el.dataset.index])}px, 0px)`;
+        if (el.style.transform !== place) el.style.transform = place;
+      }
+      const h = Math.round(total) + "px";
+      if (outer.style.height !== h) outer.style.height = h;
+      list.scrollTop = list.scrollHeight;
     }
-    let total = 0;
-    for (const el of outer.children) {
-      const place = `translate3d(0px, ${Math.round(total)}px, 0px)`;
-      if (el.style.transform !== place) el.style.transform = place;
-      total += el.offsetHeight;
-    }
-    const h = Math.round(total) + "px";
-    if (outer.style.height !== h) outer.style.height = h;
-    const list = doc.querySelector('[role="log"]');
-    list.scrollTop = list.scrollHeight;
   }
 
   // data: { css, tab, messages: [{ id, who, kind, text, result, time }] }
   function update(doc, data) {
     const win = doc.defaultView;
+    const mem = win.__ccf || (win.__ccf = { tab: null, ids: [], messages: [], sizes: new Map() });
     const style = doc.getElementById("obs-custom");
-    if (style.textContent !== data.css) style.textContent = data.css;
+    if (style.textContent !== data.css) {
+      style.textContent = data.css;
+      mem.sizes.clear();
+    }
 
-    const mem = win.__ccf || (win.__ccf = { tab: null, ids: [], messages: [], detached: false });
     if (mem.tab !== data.tab) {
       doc.querySelector('[role="tablist"]').innerHTML = tabsHtml(data.tab);
       const header = doc.querySelector(".MuiDrawer-paper > header");
@@ -272,10 +328,9 @@ img { vertical-align: middle; user-select: none; }
     const inner = doc.querySelector(".ccf-vouter");
     const ids = data.messages.map(m => m.id);
     const appendOnly = mem.tab === data.tab && mem.ids.length <= ids.length && mem.ids.every((id, i) => id === ids[i]);
-    if (!mem.detached) {
-      if (!appendOnly) inner.innerHTML = "";
-      const from = appendOnly ? mem.ids.length : 0;
-      if (from < ids.length) inner.insertAdjacentHTML("beforeend", data.messages.slice(from).map((m, i) => entryHtml(from + i, m)).join(""));
+    if (!appendOnly) {
+      inner.replaceChildren();
+      mem.sizes.clear();
     }
     mem.tab = data.tab;
     mem.ids = ids;

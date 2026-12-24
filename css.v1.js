@@ -16,21 +16,27 @@
  *             div.MuiListItemText-root
  *               h6.MuiListItemText-primary (style="color: <character color>")  name + span.caption " - 今日 21:04"
  *               p.MuiListItemText-secondary   text + span.MuiTypography-body2.css-<hash> " <dice result>" + span.caption "[編集済]"
+ *                                             (inline overflow-x: clip; a glossary term is a bare <span>, underlined, since 1.38)
  *             div                  reply button, edit buttons (the viewer's own messages)
  *           hr.MuiDivider-root
  *     div.MuiPaper-root > form > header > .MuiToolbar-root > .MuiTabs-root  (tabs: button.MuiTab-root, the open one .Mui-selected;
  *                                                                            sortable tabs have role="button", not "tab")
  *                              + character select, textarea, hr, typing / dicebot line
  *
- * Showing "the latest N": every message but the last N is display:none. The virtualizer then
- * measures those as 0px, so its visible range always reaches the newest message (N <= 30 < overscan 50).
+ * Showing "the latest N": every message but the last N is display: none, and the last N are
+ * display: contents. The page renders only the messages in its visible range plus 10 on each side, and
+ * works that range out from the measured height of div[data-index]. Both ways it measures 0px, so the
+ * range always runs on to the newest message, whatever N and the height of the window are, and starts
+ * at the middle of the log at the latest. (Until v1.17 the last N kept their height: the range ended
+ * where the window was full, and with N > 10 the newest messages were never rendered.)
+ * So div[data-index] has no box: gaps, animations and the like belong on its children.
  * The list must not scroll, so flex alignment alone decides which side overflows: it gets
  * overflow: clip, not hidden. CCFOLIA scrolls the list to the newest message, and a hidden box
  * keeps that scroll offset, which hid the start of any message taller than the window.
  *
  * Every declaration gets !important, except properties that animations move (an !important
- * declaration wins over the animation). Those are only set on div[data-index], which the page
- * never styles.
+ * declaration wins over the animation). Those are only set on the message box and the line under it,
+ * where these long selectors still win over the page's single classes.
  *
  * The selectors use roles and MUI classes, never CCFOLIA's texts, so they work in every language it shows.
  * The comments in the CSS follow the page's language (i18n.v1.js): Japanese text, through t().
@@ -62,6 +68,7 @@
     name: " .MuiListItemText-primary",
     time: " .MuiListItemText-primary > .MuiTypography-caption",
     body: " .MuiListItemText-secondary",
+    term: " .MuiListItemText-secondary > span:not(.MuiTypography-root)",
     result: " .MuiListItemText-secondary > .MuiTypography-body2",
     edited: " .MuiListItemText-secondary > .MuiTypography-caption",
   };
@@ -247,7 +254,8 @@
       flex: fit ? "0 1 auto" : "1 1 auto", "min-height": "1px", height: "auto", width: "auto",
       // clip, not hidden: a hidden box stays scrolled to the newest message and cuts off the top
       // of a message taller than the window (Chromium 90 and later, so OBS 30 too).
-      margin: "0", padding: "0", overflow: "clip", display: "flex", "flex-direction": "column",
+      // The sides stay open for the outline and glow of the text; the window itself cuts them off.
+      margin: "0", padding: "0", "overflow-x": "visible", "overflow-y": "clip", display: "flex", "flex-direction": "column",
       // The old side overflows and gets cut off: the top when new messages come at the bottom.
       // A scrolling message starts from its top, whatever the order (there is only one).
       "justify-content": newBottom && !scroll ? "flex-end" : "flex-start",
@@ -258,7 +266,7 @@
     w.add(`${SEL.list} > :not(div)`, { display: "none" });
     // An auto margin only takes free space, so it moves short content without changing which side overflows.
     // Newest on top but the window anchored to the bottom: the box fills the list, and column-reverse
-    // packs the messages at its bottom (margin-top is taken by the gap, so it cannot be auto).
+    // packs the messages at its bottom (margin-top takes back the first gap, so it cannot be auto).
     const fill = !scroll && !newBottom && A.anchor === "bottom";
     w.add(SEL.outer, {
       height: "auto", width: "100%", position: "relative", flex: fill ? "1 0 auto" : "none", display: "flex",
@@ -267,17 +275,15 @@
     });
 
     const n = Math.max(1, Math.min(30, Math.round(L.count)));
-    // flex: none, or a message would shrink instead of overflowing the window.
-    w.add(E, { display: "none", padding: "0", "box-sizing": "border-box", position: "relative", width: "100%", flex: "none" });
-    w.add(`${E}:nth-last-child(-n+${n})`, { display: "block" });
+    w.add(E, { display: "none" });
+    w.add(`${E}:nth-last-child(-n+${n})`, { display: "contents" });
     const filter = listFilter(L);
     if (filter) {
       w.comment(t(filterLabel(L)));
       // Older OBS drops these two rules and falls back to the plain "latest N" above.
       w.add(`${E}:not(:nth-last-child(-n+${n} of ${filter}))`, { display: "none" });
-      w.add(`${E}:nth-last-child(-n+${n} of ${filter})`, { display: "block" });
+      w.add(`${E}:nth-last-child(-n+${n} of ${filter})`, { display: "contents" });
     }
-    w.add(E, { margin: "0", "margin-top": px(L.gap) }, ["margin", "margin-top"]);
   }
 
   function cardRules(st, w) {
@@ -291,12 +297,15 @@
     };
     const accentW = C.accent !== "none" ? C.accentW : 0;
 
+    // flex: none, or a message would shrink instead of overflowing the window.
+    // Its size goes to 0 at the end of "fade out", so what adds to its height gets no !important.
+    const SIZE = ["margin", "padding", "border", "border-top"];
     w.comment(t("1件ぶんの箱"));
     w.add(ITEM, Object.assign({
       display: "flex", "align-items": AV.align === "center" && !scrolls(st) ? "center" : "flex-start", gap: AV.show ? px(AV.gap) : "0",
-      width: "100%", margin: "0", "box-sizing": "border-box", position: "relative", "min-height": "0", "text-align": "left",
+      width: "100%", flex: "none", margin: `${px(st.list.gap)} 0 0`, "box-sizing": "border-box", position: "relative", "min-height": "0", "text-align": "left",
       padding: bubble ? "0" : `${px(C.padY)} ${px(C.padX)} ${px(C.padY)} ${px(C.padX + (plain ? accentW + (accentW ? 6 : 0) : accentW))}`,
-    }, bubble || plain ? { background: "transparent", border: "none", "border-radius": "0", "box-shadow": "none" } : box));
+    }, bubble || plain ? { background: "transparent", border: "none", "border-radius": "0", "box-shadow": "none" } : box), SIZE);
     w.add(E + PART.actions, { display: "none" });
 
     w.add(TEXT, Object.assign({ margin: "0", "min-width": "0", flex: "1 1 auto", display: "block", position: bubble ? "relative" : "static" },
@@ -310,8 +319,8 @@
     }
 
     w.add(E + PART.divider, C.divider
-      ? { display: "block", margin: `${px(Math.max(2, C.padY / 2))} 0 0`, border: "0", "border-top": `1px solid ${rgba(C.dividerColor, C.dividerAlpha)}`, height: "0" }
-      : { display: "none" });
+      ? { display: "block", width: "100%", flex: "none", margin: `${px(Math.max(2, C.padY / 2))} 0 0`, border: "0", "border-top": `1px solid ${rgba(C.dividerColor, C.dividerAlpha)}`, height: "0" }
+      : { display: "none" }, SIZE);
     if (C.divider) w.add(`${E}:last-child > hr`, { display: "none" });
 
     // Result color of the message, for the accent line and the border (OBS 31 and later).
@@ -380,7 +389,9 @@
       "font-family": family(N.font, N.fontName), "font-size": px(N.size), "font-weight": weightOf(N.font, N.weight),
       "line-height": "1.35", "letter-spacing": "0.02em", "text-shadow": N.style === "badge" ? "none" : textShadow(T),
       margin: colon ? "0" : `0 0 ${px(N.gap)}`, padding: "0", background: "none", border: "none",
-      "-webkit-text-fill-color": fill || "currentColor", "white-space": "nowrap", overflow: "hidden", "text-overflow": "ellipsis",
+      "-webkit-text-fill-color": fill || "currentColor", "white-space": "nowrap", "text-overflow": "ellipsis",
+      // clip with a margin, not hidden: hidden also cuts the outline and glow at the edges of the text.
+      overflow: "clip", "overflow-clip-margin": "24px",
     };
     if (N.style === "underline") Object.assign(decls, { display: "block", width: "fit-content", "max-width": "100%", "padding-bottom": "0.12em", "border-bottom": "2px solid currentColor" });
     else if (N.style === "badge") Object.assign(decls, { display: "block", width: "fit-content", "max-width": "100%", padding: "0.12em 0.65em", "border-radius": "0.6em", background: "currentColor", "-webkit-text-fill-color": fill || "#15161a" });
@@ -404,8 +415,12 @@
       color: T.color, "-webkit-text-fill-color": T.color, "line-height": String(T.lineHeight), "letter-spacing": `${T.spacing}em`,
       "text-shadow": textShadow(T), margin: "0", padding: "0", "white-space": "pre-wrap", "overflow-wrap": "anywhere", display: colon ? "inline" : "block",
     };
-    if (T.clamp > 0 && !colon) Object.assign(decls, { display: "-webkit-box", "-webkit-box-orient": "vertical", "-webkit-line-clamp": String(T.clamp), overflow: "hidden" });
+    const clamp = T.clamp > 0 && !colon;
+    if (clamp) Object.assign(decls, { display: "-webkit-box", "-webkit-box-orient": "vertical", "-webkit-line-clamp": String(T.clamp) });
+    // The page sets overflow-x: clip inline, which cuts the outline and glow at the left and right edges.
+    Object.assign(decls, { "overflow-x": "visible", "overflow-y": clamp ? "clip" : "visible" });
     w.add(BODY, decls);
+    if (!T.termLine) w.add(E + PART.term, { "text-decoration": "none" });
     w.add(E + PART.edited, { display: "none" });
     w.add(E + IS_SYSTEM + PART.body, { opacity: "0.75" });
   }
@@ -587,10 +602,7 @@
     : st.avatar.show ? "text" : "item");
 
   function motionRules(st, w, keyframe) {
-    // CCFOLIA places each message with an inline transform. "transform: none !important" would also beat
-    // the enter animations, so an animation that holds "none" lies under them (later ones win).
-    const MO = st.motion, list = ["cw-place 1s both"], scroll = scrolls(st);
-    keyframe("cw-place", "from, to { transform: none; }");
+    const MO = st.motion, list = [], scroll = scrolls(st);
     // "Fade out after N s" counts from the end of the scroll, so a long message is not cut off halfway.
     const exitAt = MO.exitAfter + (scroll ? MO.scrollWait + MO.scrollDur : 0);
     if (MO.enter !== "none" && ENTER_FRAMES[MO.enter]) {
@@ -601,7 +613,7 @@
       w.comment(t("長い本文をゆっくり流す（{wait}秒待ってから{dur}秒で。OBS 31 以降）", { wait: round(MO.scrollWait, 10), dur: round(MO.scrollDur, 10) }));
       // Moves by (window height - message height), never down: 100cqh is the list, 100% the moving box itself.
       // "both" keeps a transform during the wait too, so the containing block of the accent line never changes.
-      // It runs inside the entry, so it does not fight the entry's own animations over transform.
+      // The enter animation uses transform on the message box, so when the whole box scrolls it uses translate.
       // With an icon only the text column moves, so the box padding and border around it are added back.
       const C = st.card, part = scrollPart(st), bubble = C.style === "bubble";
       const timing = `${round(MO.scrollDur, 10)}s linear ${round(MO.scrollWait, 10)}s both`;
@@ -628,8 +640,13 @@
         const text = part === "text";
         const around = text && !bubble ? 2 * C.padY + (C.style === "card" && C.borderW > 0 ? 2 * C.borderW : 0) : 0;
         const to = around ? `calc(100cqh - 100% - ${px(around)})` : "calc(100cqh - 100%)";
-        keyframe("cw-scroll", `from { transform: translateY(0); } to { transform: translateY(min(0px, ${to})); }`);
-        w.add(E + (text ? PART.textCol : PART.item), { animation: `cw-scroll ${timing}` }, ["animation"]);
+        if (text) {
+          keyframe("cw-scroll", `from { transform: translateY(0); } to { transform: translateY(min(0px, ${to})); }`);
+          w.add(E + PART.textCol, { animation: `cw-scroll ${timing}` }, ["animation"]);
+        } else {
+          keyframe("cw-scroll", `from { translate: 0 0; } to { translate: 0 min(0px, ${to}); }`);
+          list.push(`cw-scroll ${timing}`);
+        }
         // The text leaves through the top of its box, not over the box's border (a bubble is the moving box itself).
         if (text && !bubble) w.add(E + PART.item, { "overflow-x": "visible", "overflow-y": "clip" });
       }
@@ -637,11 +654,13 @@
     if (MO.exit) {
       list.push(`cw-out ${round(MO.exitDur)}s ease-in ${round(exitAt, 10)}s forwards`);
       // Fades first, then gives its space back to the other messages.
-      keyframe("cw-out", `0% { opacity: 1; max-height: 1200px; } 75% { opacity: 0; max-height: 1200px; margin-top: ${px(st.list.gap)}; } 100% { opacity: 0; max-height: 0; margin-top: 0; visibility: hidden; }`);
+      keyframe("cw-out", "0% { opacity: 1; max-height: 1200px; } 75% { opacity: 0; max-height: 1200px; } "
+        + "100% { opacity: 0; max-height: 0; margin-top: 0; padding-top: 0; padding-bottom: 0; border-width: 0; visibility: hidden; }");
     }
     if (MO.exit && MO.exitPanel) panelExitRules(st, w, keyframe, exitAt);
-    w.comment(list.length === 1 ? t("メッセージの位置") : MO.exit ? t("出るときの動き / {sec}秒で消える", { sec: round(exitAt, 10) }) : t("出るときの動き"));
-    w.add(E, { animation: list.join(", "), "transform-origin": "center center" }, ["animation", "transform-origin"]);
+    if (!list.length) return;
+    if (MO.exit || MO.enter !== "none") w.comment(MO.exit ? t("出るときの動き / {sec}秒で消える", { sec: round(exitAt, 10) }) : t("出るときの動き"));
+    w.add([E + PART.item, ...(st.card.divider ? [E + PART.divider] : [])], { animation: list.join(", ") }, ["animation"]);
   }
 
   /**
@@ -710,7 +729,7 @@
     w.add("html, body", { background: "transparent", margin: "0", padding: "0", overflow: "hidden" });
     w.add("#root > div", { padding: "0", margin: "0" });
     w.add("::-webkit-scrollbar", { display: "none" });
-    w.add(".MuiSnackbar-root", { display: "none" });
+    w.add(".MuiSnackbar-root, .MuiTooltip-popper", { display: "none" });
 
     panelRules(st, w);
     titleRules(st, w);

@@ -46,24 +46,27 @@
 
 OBS のブラウザソースで `https://ccfolia.com/rooms/{ルームID}/chat` を開くと、ココフォリアがチャットだけの画面（ルームのチャットメニューの「別窓で表示」と同じもの）を出す。ツールが作るのは、その画面の見た目を上書きする CSS。
 
-画面の作りは、ココフォリアの配布している JavaScript から読み取った（2026-09-15）。
+画面の作りは、ココフォリアの配布している JavaScript から読み取った（2026-09-15。メッセージ一覧は 1.38.7 で変わったので、2026-12-24 に見直した）。
 
 ```
 #root > div > div.MuiDrawer-root > div.MuiDrawer-paper          （position: fixed の縦並び）
   header                          「ルームチャット」の帯（秘匿タブでは参加者のアイコンも）
   ul[role="log"]                  メッセージ一覧（仮想スクロール）
-    div（高さ = 中身の合計）> div（translateY で位置合わせ）
-      div[data-index]             メッセージ 1 件
+    div（高さ = 中身の合計）
+      div[data-index]             メッセージ 1 件（1 件ずつ position: absolute + translate3d で位置合わせ）
         div.MuiListItem-root
           div.MuiListItemAvatar-root > div > .MuiAvatar-root > img     （システムは空の div）
           div.MuiListItemText-root
-            span.MuiListItemText-primary（style="color: キャラの色"）  名前 + 時刻
-            p.MuiListItemText-secondary   本文 + span.css-xxxx（ダイスの結果）
+            h6.MuiListItemText-primary（style="color: キャラの色"）  名前 + 時刻
+            p.MuiListItemText-secondary   本文 + span.css-xxxx（ダイスの結果）。用語集の言葉は、MUI のクラスのない span（下線）
         hr
   div.MuiPaper-root > form > header … [role="tab"][aria-selected]      タブ、その下に入力欄
 ```
 
-- **最新 N 件だけ映す** — N 件より古いメッセージを `display: none` にする。ココフォリアの仮想スクロールは隠れたものを 0px と測るので、表示範囲が必ず最新まで届く（前後 50 件ぶん描画するので、N は 30 まで）。一覧はスクロールさせず、flex の揃え方で古い側がはみ出して切れるようにしている
+- **最新 N 件だけ映す** — N 件より古いメッセージを `display: none`、映す N 件を `display: contents` にする（v1.18〜）。ココフォリアの仮想スクロールは、見えている範囲とその前後 10 件しか描かず、範囲は `div[data-index]` の測った高さで決める。どちらも 0px と測られるので、件数や窓の高さに関係なく、範囲が必ず最新まで届く。v1.17 までは映す N 件の高さが測られていて、窓がいっぱいになった所で範囲が止まり、N が 11 以上だと最新のメッセージが描かれなかった（前後に描く数が 1.38 で 50 件から 10 件に減った）
+  - `div[data-index]` は箱を持たないので、すき間・動きはその中の `.MuiListItem-root` と `hr` に付ける
+  - 描かれるのは、読み込まれている発言の新しいほう半分 + 10 件。発言が 40 件より少ないときに件数を 30 近くにすると、いちばん古いほうの数件（最大 4 件）が出ないことがある
+  - 一覧はスクロールさせず、flex の揃え方で古い側がはみ出して切れるようにしている
 - **一覧は最低 1px の高さを残す** — 仮想スクロールは一覧の高さが 0 だとメッセージを 1 件も描かず、そのまま大きくならない。「中身の大きさに合わせる」窓で OBS に何も映らなかった原因（2026-09-15、OBS で確認）
 - **ダイスだけ** — `:nth-last-child(-n+N of :has(結果の span))`。OBS 31（Chromium 127）以降。古い OBS ではこの行が捨てられて、ふつうの最新 N 件になる
 - **成功・失敗の色** — 結果の span は MUI の Typography で、色は emotion のクラス（`css-` + スタイルのハッシュ）で付く。本体 JS のハッシュ関数で計算し、既存の配信用 CSS が使っているクラス名と一致することを確かめた
@@ -73,7 +76,7 @@ OBS のブラウザソースで `https://ccfolia.com/rooms/{ルームID}/chat` �
 - **タブ名の見出し** — 入力欄の上のタブのうち、`.MuiTab-root.Mui-selected` だけを残して見出しにする。メイン以外のタブは並べ替え用の dnd-kit が `role` を `button` に書き換えるので、`[role="tab"]` では探せない
 - **参加者のアイコン** — 参加者を決めた秘匿タブを開くと、ヘッダーに 2 つ目の Toolbar（`header > .MuiToolbar-root:not(:first-child)`、中に `.MuiAvatarGroup-root`）が**包まれずに直接**入る。アイコンはユーザーのプロフィール画像。見出しがタブ名のときはヘッダーのうちこの Toolbar だけを出し、`order` で見出しの下に置く
 - **タブの選び方** — `html:hover` のときだけタブを出す。OBS の「対話」でマウスを乗せたときだけ効き、配信には出ない。タブの選択（`roomChatTab`）はココフォリアが保存しないので、読み込み直すとメインに戻る
-- プレビュー（`mock.v1.js`）はココフォリア側の元のスタイル（content-box、背景 #202020、仮想スクロールの高さ指定など）も再現していて、CSS が上書きし忘れたものはプレビューでも崩れて見える
+- プレビュー（`mock.v1.js`）はココフォリア側の元のスタイル（content-box、背景 #202020、仮想スクロールの高さ指定と「前後 10 件しか描かない」動きなど）も再現していて、CSS が上書きし忘れたものはプレビューでも崩れて見える
 
 ## 増やし方
 
