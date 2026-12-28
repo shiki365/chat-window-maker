@@ -151,6 +151,70 @@ const parts = {
     await close();
   },
 
+  // A message the window leaves out: the reason and a button under the "send" line, for every filter.
+  async hidden() {
+    const { page, ok, same, tab, shown, tidy, close } = await open("why a sent message does not show");
+    const note = async () => { await tidy(); return await page.isVisible("#hiddenNote") ? page.textContent("#hiddenFix") : ""; };
+    const last = async () => (await shown()).pop().text;
+    const say = async text => { await page.fill("#customText", text); await page.click("#sendCustom"); };
+    same("nothing at first", await note(), "");
+    await say("こんにちは");
+    same("the first design shows dice only", [await note(), await last()], ["ダイス以外も映す", "1D100<=55 【S"]);
+    await page.click("#hiddenFix");
+    same("the button shows the message", [await note(), await last(), await page.isChecked('[data-bind="list.diceOnly"]')], ["", "こんにちは", false]);
+    await page.click("#undo");
+    await tidy();
+    ok("undo takes it back", await page.isChecked('[data-bind="list.diceOnly"]'));
+    await page.click("#redo");
+    await page.click('[data-send="system"]');
+    same("system messages", await note(), "システムメッセージも映す");
+    await page.click("#hiddenFix");
+    same("they show", [await note(), await last()], ["", "[ 朝霧 ひなた ] S"]);
+    await page.check('[data-bind="list.noDice"]');
+    await page.click('[data-send="success"]');
+    same("no dice", await note(), "ダイスの結果も映す");
+    await page.uncheck('[data-bind="list.noDice"]');
+    same("switching it by hand takes the note away too", await note(), "");
+
+    await tab("speakers");
+    await page.click("#addSpeaker");
+    await page.check('[data-bind="speakers.only"]');
+    await page.selectOption("#customWho", "kp");
+    await say("KP の発言");
+    same("only the listed speakers", await note(), "ほかの発言も映す");
+    await page.click("#hiddenFix");
+    same("everyone shows", [await note(), await last()], ["", "KP の発言"]);
+    await page.selectOption('[data-bind="speakers.list.0.look"]', "hide");
+    await page.selectOption("#customWho", "hinata");
+    await say("隠した人");
+    same("a hidden speaker", await note(), "この話し手を映す");
+    await page.click("#hiddenFix");
+    same("shows again", [await note(), await last()], ["", "隠した人"]);
+
+    // The note must say what the CSS does: every mix of filters, speakers and kinds, for a message sent last.
+    await tab("window");
+    await page.selectOption("#design", "simple");
+    await page.click("#applyDesign");
+    const bad = [];
+    for (const [d, n, s, only, look] of [0, 1].flatMap(d => [0, 1].flatMap(n => [0, 1].flatMap(s => [0, 1].flatMap(o => ["left", "hide"].map(l => [d, n, s, o, l])))))) {
+      await page.evaluate(v => {
+        const set = (path, on) => { const e = document.querySelector(`[data-bind="${path}"]`); if (e.type === "checkbox") e.checked = on; else e.value = on; e.dispatchEvent(new Event("change", { bubbles: true })); };
+        set("list.diceOnly", !!v[0]); set("list.noDice", !!v[1]); set("list.hideSystem", !!v[2]); set("speakers.only", !!v[3]); set("speakers.list.0.look", v[4]);
+      }, [d, n, s, only, look]);
+      for (const kind of ["chat", "success", "system", "secret"]) {
+        await page.click(`[data-send="${kind}"]`);
+        await tidy();
+        const [noted, seen] = await page.evaluate(() => {
+          const doc = document.querySelector("#preview").contentDocument, all = doc.querySelectorAll("[data-index]");
+          return [!document.querySelector("#hiddenNote").hidden, doc.defaultView.getComputedStyle(all[all.length - 1]).display !== "none"];
+        });
+        if (noted === seen) bad.push([d, n, s, only, look, kind, noted, seen].join(" "));
+      }
+    }
+    same("the note and the window agree in all of them", bad, []);
+    await close();
+  },
+
   // Every look on every design: the preview must read all rules, and nothing may leave the window sideways.
   async designs() {
     const { page, same, close } = await open("speaker looks on every design");

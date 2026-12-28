@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <script src="i18n.v1.js"></script>
-<script src="lang.en.v1.js?v=8"></script>
-<script src="lang.ko.v1.js?v=8"></script>
+<script src="lang.en.v1.js?v=9"></script>
+<script src="lang.ko.v1.js?v=9"></script>
 <script src="theme.v1.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>チャットウィンドウメーカー | ココフォリア × OBS</title>
@@ -194,8 +194,10 @@
 
   .tester, .source-url { background: var(--panel); border: 1px solid var(--frame); border-radius: 6px; padding: 10px 12px; display: grid; gap: 8px; }
   .tester h2, .source-url h2 { margin: 0; font-size: 12px; color: var(--muted); font-weight: 400; }
-  .source-url .missing { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-  .source-url .warn { color: var(--warn); font-size: 12px; line-height: 1.7; }
+  .source-url .missing, .tester .missing { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+  .source-url .warn, .tester .warn { color: var(--warn); font-size: 12px; line-height: 1.7; }
+  .tester .missing { border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 6px; padding: 8px 12px; }
+  .tester .warn { flex: 1 1 260px; font-size: 13px; }
   .desc.warn-text { color: var(--warn); }
   .custom { display: grid; grid-template-columns: 130px 110px minmax(0, 1fr); gap: 5px; align-items: center; }
   .custom input[type=text] { width: 100%; }
@@ -657,6 +659,10 @@
           <button type="button" class="small" id="sendCustom">送る</button>
         </span>
       </div>
+      <div class="missing" id="hiddenNote" hidden>
+        <span class="warn" id="hiddenText" role="status"></span>
+        <button type="button" class="small" id="hiddenFix"></button>
+      </div>
     </div>
 
     <div class="source-url">
@@ -729,7 +735,7 @@
   ブラウザだけで動く無料ツールです。作った CSS は自由に使えます。<br>
   <span data-i18n>ココフォリアの画面の作りが変わると、表示が崩れることがあります。いずれのサービスとも関係のない<strong>非公式</strong>のツールです。</span><br>
   <a href="https://shiki365.github.io/">ほかのツールも見る（shiki365 のツール置き場）</a> ・ <a href="https://shiki365.github.io/#contact">不具合の報告・感想</a> ・ <a href="https://marshmallow-qa.com/jisg2c3imbza76d">ほしいツールの要望（マシュマロ）</a> ・ <a href="https://sabunomisogi.booth.pm/items/8891048">開発を応援する（BOOTH）</a><br>
-  <span>v1.19</span> ・ <span>最終更新</span> 2026-12-24
+  <span>v1.20</span> ・ <span>最終更新</span> 2026-12-28
 </footer>
 
 <script src="presets.v1.js?v=11"></script>
@@ -737,6 +743,6 @@
 <script src="css.v1.js?v=14"></script>
 <script src="mock.v1.js?v=5"></script>
 <script src="pcfonts.v2.js"></script>
-<script src="app.v1.js?v=9"></script>
+<script src="app.v1.js?v=10"></script>
 </body>
 </html>

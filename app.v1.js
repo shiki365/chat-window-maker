@@ -77,16 +77,72 @@
     secret: "ほかの人のシークレットダイス", system: "システムメッセージ", long: "長文",
   };
 
-  // Say why a sent message stays hidden, so an active filter is not taken for a broken button.
+  const isDice = kind => kind === "success" || kind === "failure" || kind === "neutral";
+
   function sentStatus(kind) {
     const sent = t("{label}を送りました。", { label: t(KIND_LABEL[kind] || "メッセージ") });
-    const dice = kind === "success" || kind === "failure" || kind === "neutral";
-    if (state.list.noDice && !state.list.diceOnly && dice) status(sent + t("「ダイスの結果を除く」がオンなので、窓には出ません（「窓・見出し」タブの「映すメッセージ」で切り替えられます）"));
-    else if (state.list.noDice && !state.list.diceOnly && kind === "secret") status(sent + t("ほかの人のシークレットダイスは結果が付かず、ふつうの発言と見分けられないので、「ダイスの結果を除く」でも窓に出ます。"));
-    else if (state.list.diceOnly && !dice) status(sent + t("「ダイスの結果だけ」がオンなので、窓には出ません（「窓・見出し」タブの「映すメッセージ」で切り替えられます）"));
-    else if (kind === "system" && state.list.hideSystem) status(sent + t("「システムメッセージを除く」がオンなので、窓には出ません（「窓・見出し」タブの「映すメッセージ」で切り替えられます）"));
+    if (state.list.noDice && !state.list.diceOnly && kind === "secret") status(sent + t("ほかの人のシークレットダイスは結果が付かず、ふつうの発言と見分けられないので、「ダイスの結果を除く」でも窓に出ます。"));
     else if (kind === "long" && !state.motion.scroll) status(sent + t("窓に収まらない本文は、「動き・消す」タブの「長い本文をゆっくり流す」で流せます。"));
     else status(sent);
+  }
+
+  // Why the window leaves a message out (the same rules as listFilter in css.v1.js), and what to change so
+  // that it shows; null when it shows. With several reasons, the next one comes up once the first is gone.
+  function hiddenReason(m) {
+    const L = state.list, S = state.speakers, dice = isDice(m.kind);
+    if (L.diceOnly && !dice) {
+      return { text: "「ダイスの結果だけ」がオンなので、送ったメッセージは窓に出ません。OBS でも、ダイス以外の発言は出ません。",
+        button: "ダイス以外も映す", fix() { L.diceOnly = false; } };
+    }
+    if (!L.diceOnly && L.noDice && dice) {
+      return { text: "「ダイスの結果を除く」がオンなので、送ったメッセージは窓に出ません。OBS でも、ダイスの結果は出ません。",
+        button: "ダイスの結果も映す", fix() { L.noDice = false; } };
+    }
+    if (!L.diceOnly && L.hideSystem && m.kind === "system") {
+      return { text: "「システムメッセージを除く」がオンなので、送ったメッセージは窓に出ません。OBS でも、システムメッセージは出ません。",
+        button: "システムメッセージも映す", fix() { L.hideSystem = false; } };
+    }
+    const color = m.kind === "system" ? "" : (cast()[m.who] || P.SPEAKERS.kp).color.toLowerCase();
+    const cards = S.list.filter(s => s.color.toLowerCase() === color);
+    if (cards.some(s => s.look === "hide")) {
+      return { text: "「話し手」タブで、この話し手を「出さない」にしているので、送ったメッセージは窓に出ません。OBS でも、この話し手の発言は出ません。",
+        button: "この話し手を映す", fix() { for (const s of cards) if (s.look === "hide") s.look = "left"; } };
+    }
+    if (S.only && !cards.length && S.list.some(s => s.look !== "hide")) {
+      return { text: "「話し手」タブの「ここに書いた話し手の発言だけ映す」がオンなので、送ったメッセージは窓に出ません。OBS でも、色が同じ話し手の発言しか出ません。",
+        button: "ほかの発言も映す", fix() { S.only = false; } };
+    }
+    return null;
+  }
+
+  // The message sent last, while the window leaves it out: a missing message looks like a broken tool.
+  let hiddenMessage = null;
+
+  function updateHiddenNote() {
+    const reason = hiddenMessage && messages[state.preview.tab].includes(hiddenMessage) ? hiddenReason(hiddenMessage) : null;
+    if (!reason) hiddenMessage = null;
+    $("#hiddenNote").hidden = !reason;
+    // Written again only when it changes, so that a screen reader reads it once.
+    const text = reason ? t(reason.text) : "";
+    if ($("#hiddenText").textContent !== text) $("#hiddenText").textContent = text;
+    if (reason) $("#hiddenFix").textContent = t(reason.button);
+  }
+
+  function fixHidden() {
+    const reason = hiddenMessage && hiddenReason(hiddenMessage);
+    if (!reason) return;
+    reason.fix();
+    commit();
+    syncAll();
+    $("#sendCustom").focus();
+    status(t("「{label}」に変えました。OBS にも反映するには、「CSS をコピー」を押して、カスタム CSS を貼り替えてください。", { label: t(reason.button) }));
+  }
+
+  function pushMessage(m) {
+    hiddenMessage = stamp(m);
+    messages[state.preview.tab].push(hiddenMessage);
+    requestRender();
+    sentStatus(m.kind);
   }
 
   function send(kind) {
@@ -94,9 +150,7 @@
     const turn = sendTurns[kind] || 0;
     sendTurns[kind] = turn + 1;
     const base = list[turn % list.length];
-    messages[state.preview.tab].push(stamp(Object.assign({ kind }, base)));
-    requestRender();
-    sentStatus(kind);
+    pushMessage(Object.assign({ kind }, base));
   }
 
   function sendCustom() {
@@ -105,10 +159,8 @@
     const kind = $("#customKind").value;
     const [body, result] = text.split("|").map(s => s.trim());
     if (kind !== "chat" && !result) { status(t("ダイスの結果は「|」の後ろに書きます（例: CC<=50 | (1D100<=50) ＞ 23 ＞ 成功）。"), true); return; }
-    messages[state.preview.tab].push(stamp({ who: $("#customWho").value, kind, text: body, result: kind === "chat" ? undefined : result }));
+    pushMessage({ who: $("#customWho").value, kind, text: body, result: kind === "chat" ? undefined : result });
     $("#customText").value = "";
-    requestRender();
-    sentStatus(kind);
   }
 
   // ---------------------------------------------------------------- controls
@@ -379,6 +431,7 @@
     const css = currentCss();
     $("#cssOut").value = css;
     applySize();
+    updateHiddenNote();
     if (!frameDoc) return;
     K.update(frameDoc, { css, tab: state.preview.tab, cast: cast(), messages: messages[state.preview.tab] });
   }
@@ -620,6 +673,7 @@
     }
     for (const btn of $$("[data-send]")) btn.addEventListener("click", () => send(btn.dataset.send));
     $("#sendCustom").addEventListener("click", sendCustom);
+    $("#hiddenFix").addEventListener("click", fixHidden);
     // isComposing: the Enter that confirms a Japanese IME conversion must not send.
     $("#customText").addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); sendCustom(); } });
     $("#resetMessages").addEventListener("click", () => {
